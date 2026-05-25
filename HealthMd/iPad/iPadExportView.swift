@@ -19,11 +19,9 @@ struct iPadExportView: View {
     @Binding var showFolderPicker: Bool
     let canExport: Bool
     var onCancelExport: (() -> Void)?
-    /// Called when the user taps "Export Now". The parent decides whether to export
-    /// immediately or show the paywall.
+    /// Called when the user taps "Export Now".
     var onExportTapped: (() -> Void)?
 
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @State private var showHealthPermissionsGuide = false
     @State private var showMetricSelection = false
     @State private var showPreview = false
@@ -327,15 +325,15 @@ struct iPadExportView: View {
                     onExportTapped?()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: purchaseManager.canExport ? "arrow.up.doc.fill" : "lock.fill")
-                        Text(purchaseManager.canExport ? "Export Now" : "Unlock to Export")
+                        Image(systemName: "arrow.up.doc.fill")
+                        Text("Export Now")
                             .font(Typography.monoEmphasis())
                     }
                 }
                 .disabled(!canExport || isExporting)
                 .tint(Color.accent)
-                .accessibilityLabel(purchaseManager.canExport ? "Review export" : "Unlock to export")
-                .accessibilityHint(purchaseManager.canExport ? "Exports health data to the selected folder" : "Opens the unlock screen")
+                .accessibilityLabel("Review export")
+                .accessibilityHint("Exports health data to the selected folder")
             }
         }
         .sheet(isPresented: $showMetricSelection) {

@@ -24,7 +24,6 @@ struct ExportTabView: View {
     var onCancelExport: (() -> Void)?
     let onExportTapped: () -> Void
 
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @State private var showHealthPermissionsGuide = false
     @State private var showFilenameEditor = false
     @State private var showFolderStructureEditor = false
@@ -690,17 +689,6 @@ struct ExportTabView: View {
                     .tint(Color.accent)
                     .frame(maxWidth: 200)
                     .transition(.opacity)
-            }
-
-            if !purchaseManager.isUnlocked && canExport && !isExporting {
-                let remaining = purchaseManager.freeExportsRemaining
-                Text(remaining == 1
-                     ? "1 free export remaining"
-                     : "\(remaining) free exports remaining")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Color.textMuted)
-                    .accessibilityIdentifier(AccessibilityID.Export.freeExportsLabel)
-                    .accessibilityLabel("\(remaining) free export\(remaining == 1 ? "" : "s") remaining before purchase required")
             }
 
             Group {

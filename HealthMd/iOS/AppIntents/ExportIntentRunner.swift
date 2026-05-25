@@ -1,9 +1,9 @@
 import Foundation
 import os.log
 
-/// Shared runner for export-style App Intents. Centralizes the paywall gate,
-/// vault scope handling, orchestrator call, history recording, free-export
-/// accounting, and schedule bookkeeping so each intent can stay short.
+/// Shared runner for export-style App Intents. Centralizes vault scope handling,
+/// orchestrator calls, history recording, and schedule bookkeeping so each
+/// intent can stay short.
 @MainActor
 enum ExportIntentRunner {
     enum Outcome {
@@ -11,7 +11,7 @@ enum ExportIntentRunner {
         case partial(exported: Int, total: Int, formatsPerDate: Int, reason: String)
         case pending(reason: String)
         case noVault
-        case paywall
+        case unavailable
         case failure(reason: String)
     }
 
@@ -19,8 +19,6 @@ enum ExportIntentRunner {
 
     struct Dependencies {
         var refreshPurchaseStatus: () async -> Void
-        var canExport: () -> Bool
-        var trackExportBlockedByQuota: () -> Void
         var hasVaultAccess: () -> Bool
         var refreshVaultAccess: () -> Void
         var startVaultAccess: () -> Void
@@ -29,7 +27,6 @@ enum ExportIntentRunner {
         var makeSettings: () -> AdvancedExportSettings
         var exportDatesBackground: ([Date], AdvancedExportSettings) async -> ExportOrchestrator.ExportResult
         var recordResult: (ExportOrchestrator.ExportResult, ExportSource, Date, Date, String?) -> Void
-        var recordExportUse: () -> Void
         var trackExportSucceeded: (PricingAnalyticsExportMetadata) -> Void
         var updateScheduleLastExport: () -> Void
         var pendingExportStore: PendingExportStoring
@@ -44,16 +41,6 @@ enum ExportIntentRunner {
             return Self(
                 refreshPurchaseStatus: {
                     await PurchaseManager.shared.refreshStatus()
-                },
-                canExport: {
-                    PurchaseManager.shared.canExport
-                },
-                trackExportBlockedByQuota: {
-                    PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-                        context: .shortcut,
-                        targetType: .localFile,
-                        quotaState: PurchaseManager.shared.analyticsQuotaState
-                    )
                 },
                 hasVaultAccess: {
                     vaultManager.hasVaultAccess
@@ -90,9 +77,6 @@ enum ExportIntentRunner {
                         targetLabel: targetLabel
                     )
                 },
-                recordExportUse: {
-                    PurchaseManager.shared.recordExportUse()
-                },
                 trackExportSucceeded: { metadata in
                     PricingAnalyticsClient.shared.trackExportSucceeded(
                         metadata: metadata,
@@ -122,11 +106,6 @@ enum ExportIntentRunner {
         }
 
         await dependencies.refreshPurchaseStatus()
-
-        guard dependencies.canExport() else {
-            dependencies.trackExportBlockedByQuota()
-            return .paywall
-        }
 
         let settings = dependencies.makeSettings()
 
@@ -178,7 +157,6 @@ enum ExportIntentRunner {
             dependencies.targetLabel()
         )
 
-        dependencies.recordExportUse()
         let metadata = PricingAnalyticsExportMetadata(
             targetType: .localFile,
             formatCount: settings.exportFormats.count,
@@ -262,8 +240,8 @@ enum ExportIntentRunner {
             return "Pending. Unlock your phone and tap the Health.md notification to export."
         case .noVault:
             return "No vault selected. Open Health.md and choose a vault first."
-        case .paywall:
-            return "Free export limit reached. Unlock Health.md in the app to keep exporting."
+        case .unavailable:
+            return "Export is unavailable. Open Health.md and check your export settings."
         case .failure(let reason):
             return "Export failed: \(reason)."
         }

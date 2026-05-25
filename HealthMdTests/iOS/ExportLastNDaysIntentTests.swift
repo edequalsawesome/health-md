@@ -108,7 +108,7 @@ final class ExportIntentRunnerTests: XCTestCase {
         )
     }
 
-    func testLockedShortcutExportDoesNotConsumeQuotaOrUpdateSchedule() async {
+    func testLockedShortcutExportDoesNotTrackSuccessOrUpdateSchedule() async {
         let yesterday = date(2026, 5, 17)
         let harness = RunnerHarness(
             result: ExportOrchestrator.ExportResult(
@@ -121,13 +121,12 @@ final class ExportIntentRunnerTests: XCTestCase {
 
         _ = await ExportIntentRunner.run(dates: [yesterday], dependencies: harness.dependencies)
 
-        XCTAssertEqual(harness.recordExportUseCount, 0)
         XCTAssertEqual(harness.trackExportSucceededCount, 0)
         XCTAssertEqual(harness.updateScheduleLastExportCount, 0)
         XCTAssertTrue(harness.recordedResults.isEmpty)
     }
 
-    func testSuccessfulShortcutPathStillRecordsQuotaAnalyticsAndSchedule() async {
+    func testSuccessfulShortcutPathStillRecordsAnalyticsAndSchedule() async {
         let yesterday = date(2026, 5, 17)
         let harness = RunnerHarness(
             result: ExportOrchestrator.ExportResult(
@@ -147,7 +146,6 @@ final class ExportIntentRunnerTests: XCTestCase {
         XCTAssertEqual(daysExported, 1)
         XCTAssertEqual(formatsPerDate, 1)
         XCTAssertEqual(harness.recordedResults.count, 1)
-        XCTAssertEqual(harness.recordExportUseCount, 1)
         XCTAssertEqual(harness.trackExportSucceededCount, 1)
         XCTAssertEqual(harness.updateScheduleLastExportCount, 1)
         XCTAssertTrue((try? harness.pendingStore.loadAll().isEmpty) ?? false)
@@ -211,7 +209,6 @@ final class ExportIntentRunnerTests: XCTestCase {
         let pendingStore = SpyPendingExportStore()
         let notificationScheduler = InspectableExportNotificationScheduler()
         var recordedResults: [ExportOrchestrator.ExportResult] = []
-        var recordExportUseCount = 0
         var trackExportSucceededCount = 0
         var updateScheduleLastExportCount = 0
 
@@ -232,8 +229,6 @@ final class ExportIntentRunnerTests: XCTestCase {
         var dependencies: ExportIntentRunner.Dependencies {
             ExportIntentRunner.Dependencies(
                 refreshPurchaseStatus: {},
-                canExport: { true },
-                trackExportBlockedByQuota: {},
                 hasVaultAccess: { true },
                 refreshVaultAccess: {},
                 startVaultAccess: {},
@@ -243,9 +238,6 @@ final class ExportIntentRunnerTests: XCTestCase {
                 exportDatesBackground: { [result] _, _ in result },
                 recordResult: { [weak self] result, _, _, _, _ in
                     self?.recordedResults.append(result)
-                },
-                recordExportUse: { [weak self] in
-                    self?.recordExportUseCount += 1
                 },
                 trackExportSucceeded: { [weak self] _ in
                     self?.trackExportSucceededCount += 1

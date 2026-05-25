@@ -8,7 +8,7 @@
 
 Health.md turns Apple Health into a local-first health journal. Pick the metrics you care about, preview the output, then export clean Markdown, JSON, CSV, or Obsidian Bases YAML to Files, iCloud Drive, your Obsidian vault, or a nearby Mac. No accounts. No health-data cloud. Your health records stay on your devices and in folders you choose.
 
-**[🌐 healthmd.isolated.tech](https://healthmd.isolated.tech)** · **[📲 Download on the App Store](https://apps.apple.com/us/app/health-md/id6757763969)** · **[📚 Docs](docs/index.md)** · **[🐛 Issues](https://github.com/CodyBontecou/health-md/issues)** · **[💬 Discord](https://discord.gg/jNRWSSSz4N)** · **[⭐ Star this repo](https://github.com/CodyBontecou/health-md)**
+**[🌐 healthmd.isolated.tech](https://healthmd.isolated.tech)** · **[📲 Download on the App Store](https://apps.apple.com/us/app/health-md/id6757763969)** · **[📚 Docs](docs/index.md)** · **[🐛 Issues](https://github.com/CodyBontecou/health-md/issues)** · **[⭐ Star this repo](https://github.com/CodyBontecou/health-md)**
 
 ## Screenshots
 
@@ -83,13 +83,9 @@ Use the macOS companion app as a local destination for iPhone-configured exports
 
 macOS cannot read Apple Health directly, so the iPhone remains the source of truth for HealthKit data.
 
-## Pricing
+## Export Access
 
-Health.md includes **3 free export actions** so you can verify permissions, folder access, formats, and your Obsidian workflow.
-
-Unlimited exports are unlocked with a **one-time Full Access purchase** through StoreKit. No subscription. No recurring charge. The live price is shown by the App Store inside the app.
-
-The free counter tracks export actions, not files: exporting Markdown + JSON + CSV for a date range still counts as one export action.
+Health.md exports are ungated. There is no export quota, paywall, subscription, or account requirement.
 
 ## Tech Stack
 
@@ -97,11 +93,9 @@ The free counter tracks export actions, not files: exporting Markdown + JSON + C
 - **UI:** SwiftUI
 - **Minimum iOS:** 17.0
 - **Minimum macOS:** 14.0
-- **Purchases:** StoreKit 2
 - **Sync:** Multipeer Connectivity + Bonjour/local network discovery
 - **Automation:** App Intents, BackgroundTasks, UserNotifications, APNs silent pushes
 - **Storage:** UserDefaults, Keychain, security-scoped bookmarks, local files
-- **Attribution / experiments:** AppsFlyerLib and privacy-safe pricing analytics metadata
 
 ### Frameworks Used
 
@@ -110,12 +104,10 @@ The free counter tracks export actions, not files: exporting Markdown + JSON + C
 | HealthKit | Apple Health authorization and sample reads on iPhone |
 | SwiftUI | iOS, iPadOS, and macOS interface |
 | AppIntents | Apple Shortcuts actions |
-| StoreKit | One-time Full Access unlock |
 | MultipeerConnectivity | Local iPhone → Mac export jobs |
 | BackgroundTasks / UserNotifications | Scheduled exports and retry notifications |
-| Security | Keychain-backed unlock/quota/install state |
+| Security | Keychain and security-scoped bookmark support |
 | ServiceManagement | macOS launch-at-login helper behavior |
-| AppsFlyerLib | Release-build affiliate attribution |
 
 ## Project Structure
 
@@ -125,14 +117,14 @@ HealthMd/
     ContentView.swift              # iPhone/iPad root UI
     AppIntents/                    # Shortcuts actions
     Components/                    # Shared iOS controls
-    Views/                         # Export, schedule, settings, paywall, onboarding
+    Views/                         # Export, schedule, settings, onboarding
   iPad/                            # iPad sidebar-oriented screens
   macOS/
     HealthMdApp+macOS.swift        # macOS app entry point
     Managers/                      # Mac export execution and local data store
     Views/                         # Mac destination, menu bar, settings, history
   Shared/
-    Analytics/                     # Privacy-safe pricing/activation event model
+    Analytics/                     # Legacy activation event model
     Export/                        # Markdown, JSON, CSV, Obsidian Bases exporters
     Managers/                      # HealthKit, vault, purchase, scheduling orchestration
     Models/                        # HealthData, metrics, export settings, history
@@ -146,7 +138,6 @@ HealthMd/
 
 HealthMdTests/                     # Unit tests
 HealthMdUITests/                   # UI tests
-worker/pricing-analytics/          # Cloudflare Worker + D1 pricing analytics endpoint
 metadata/                          # App Store metadata/localizations
 screenshots/                       # App Store and marketing screenshots
 docs/                              # Feature docs, QA notes, experiment runbooks
@@ -156,7 +147,7 @@ docs/                              # Feature docs, QA notes, experiment runbooks
 
 | Target | Bundle ID | Platform |
 |--------|-----------|----------|
-| HealthMd | `com.codybontecou.obsidianhealth` | iOS / iPadOS |
+| HealthMd | `com.edequalsawesome.healthmd` | iOS / iPadOS |
 | HealthMd-macOS | `com.codybontecou.obsidianhealth` | macOS |
 | HealthMdTests | `com.codybontecou.HealthMdTests` | Unit tests |
 | HealthMdUITests | `com.codybontecou.HealthMdUITests` | iOS UI tests |
@@ -178,14 +169,6 @@ xcodebuild -project HealthMd.xcodeproj -scheme HealthMd -destination 'generic/pl
 
 # macOS build
 xcodebuild -project HealthMd.xcodeproj -scheme HealthMd-macOS -destination 'platform=macOS' build
-```
-
-### AppsFlyer Dev Key
-
-Debug builds disable AppsFlyer automatically. Non-Debug builds require a dev key and fail fast if it is missing:
-
-```bash
-bash scripts/set-appsflyer-dev-key.sh "<APPS_FLYER_DEV_KEY>"
 ```
 
 ## Testing

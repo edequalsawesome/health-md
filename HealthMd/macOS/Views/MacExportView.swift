@@ -18,10 +18,8 @@ struct MacExportView: View {
     @State private var resultMessage = ""
     @State private var resultIsError = false
     @State private var showMetricSelection = false
-    @State private var showPaywall = false
     @State private var showPreview = false
     @State private var exportTask: Task<Void, Never>?
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
 
     var body: some View {
         ScrollView {
@@ -312,30 +310,6 @@ struct MacExportView: View {
                     .brandGlassCard()
                 }
 
-                // MARK: - Free Exports Remaining
-                if !isExporting && !purchaseManager.isUnlocked && purchaseManager.freeExportsRemaining > 0 {
-                    let remaining = purchaseManager.freeExportsRemaining
-                    HStack(spacing: 8) {
-                        Image(systemName: "gift")
-                            .foregroundStyle(Color.accent)
-                        Text(remaining == 1
-                             ? "1 free export remaining — unlock for unlimited access."
-                             : "\(remaining) free exports remaining — unlock for unlimited access.")
-                            .font(BrandTypography.body())
-                            .foregroundStyle(Color.textMuted)
-                        Spacer()
-                        Button("Unlock") { showPaywall = true }
-                            .buttonStyle(.bordered)
-                            .tint(Color.accent)
-                            .controlSize(.small)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-                    .brandGlassCard(tintOpacity: 0.04)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("\(remaining) free export\(remaining == 1 ? "" : "s") remaining")
-                }
-
                 // MARK: - Ready / Not Ready
                 if !isExporting && !canExport {
                     HStack(spacing: 8) {
@@ -372,28 +346,21 @@ struct MacExportView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    if purchaseManager.canExport {
-                        exportData()
-                    } else {
-                        presentExportPaywall()
-                    }
+                    exportData()
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: purchaseManager.canExport ? "arrow.up.doc.fill" : "lock.fill")
-                        Text(purchaseManager.canExport ? "Export Now" : "Unlock to Export")
+                        Image(systemName: "arrow.up.doc.fill")
+                        Text("Export Now")
                             .font(Typography.monoEmphasis())
                     }
                 }
                 .disabled(!canExport || isExporting)
                 .keyboardShortcut("e", modifiers: .command)
                 .tint(Color.accent)
-                .accessibilityLabel(isExporting ? "Exporting" : (purchaseManager.canExport ? "Export now" : "Unlock to export"))
-                .accessibilityHint(purchaseManager.canExport ? "Exports health data to the selected folder" : "Opens the unlock screen")
+                .accessibilityLabel(isExporting ? "Exporting" : "Export now")
+                .accessibilityHint("Exports health data to the selected folder")
                 .accessibilityValue(isExporting ? "\(Int(exportProgress * 100)) percent complete" : "")
             }
-        }
-        .sheet(isPresented: $showPaywall) {
-            MacPaywallView(context: .macTarget)
         }
         .sheet(isPresented: $showMetricSelection) {
             MacMetricSelectionView(selectionState: advancedSettings.metricSelection)
@@ -434,15 +401,6 @@ struct MacExportView: View {
         healthDataStore.recordCount > 0 && !advancedSettings.exportFormats.isEmpty
     }
 
-    private func presentExportPaywall() {
-        PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-            context: .macTarget,
-            targetType: .localFile,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-        showPaywall = true
-    }
-
     private func trackSuccessfulExport(startDate: Date, endDate: Date) {
         let metadata = PricingAnalyticsExportMetadata(
             targetType: .localFile,
@@ -454,7 +412,7 @@ struct MacExportView: View {
         )
         PricingAnalyticsClient.shared.trackExportSucceeded(
             metadata: metadata,
-            quotaState: purchaseManager.analyticsQuotaState
+            quotaState: PurchaseManager.shared.analyticsQuotaState
         )
     }
 
@@ -552,11 +510,6 @@ struct MacExportView: View {
     // MARK: - Export Logic
 
     private func exportData() {
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
-
         isExporting = true
         exportProgress = 0.0
 
@@ -637,9 +590,7 @@ struct MacExportView: View {
                 dateRangeEnd: dates.last ?? endDate
             )
 
-            // Count this as one export action against the free quota.
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
                 trackSuccessfulExport(
                     startDate: dates.first ?? startDate,
                     endDate: dates.last ?? endDate

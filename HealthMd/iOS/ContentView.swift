@@ -29,12 +29,10 @@ struct ContentView: View {
     @State private var showSubfolderPrompt = false
     @State private var pendingFolderURL: URL?
     @State private var tempSubfolderName = ""
-    @State private var showPaywall = false
     @State private var showMarketingMetricSelection = false
     @State private var showMarketingFormatCustomization = false
     @State private var showMarketingIndividualTracking = false
     @State private var showMarketingDailyNoteInjection = false
-    @State private var showMarketingPaywall = false
     @State private var showMarketingOnboarding = false
     @State private var showMarketingFolderNamePrompt = false
     @AppStorage(ExportTargetSelection.storageKey) private var exportTargetSelection: ExportTargetSelection = .localIPhoneFolder
@@ -43,10 +41,8 @@ struct ContentView: View {
     @State private var macExportQuotaRecorded = false
     @State private var activeMacExportStartDate: Date?
     @State private var activeMacExportEndDate: Date?
-    @AppStorage("discordPromoDismissed") private var discordPromoDismissed = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @Environment(\.requestReview) private var requestReview
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
 
     var body: some View {
         if !hasCompletedOnboarding && !TestMode.isUITesting {
@@ -95,18 +91,6 @@ struct ContentView: View {
             Color.bgPrimary.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                if !discordPromoDismissed {
-                    DiscordPromoBanner {
-                        withOptionalMotionAnimation(AnimationTimings.standard) {
-                            discordPromoDismissed = true
-                        }
-                    }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.sm)
-                    .padding(.bottom, Spacing.sm)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
-
                 TabView(selection: $selectedTab) {
                     ExportTabView(
                         healthKitManager: healthKitManager,
@@ -123,13 +107,7 @@ struct ContentView: View {
                         showFolderPicker: $showFolderPicker,
                         canExport: canExport,
                         onCancelExport: cancelExport,
-                        onExportTapped: {
-                            if purchaseManager.canExport {
-                                exportData()
-                            } else {
-                                presentExportPaywall()
-                            }
-                        }
+                        onExportTapped: exportData
                     )
                     .tabItem {
                         Label("Export", systemImage: "arrow.up.doc.fill")
@@ -219,11 +197,6 @@ struct ContentView: View {
         } message: {
             Text("Enter a name for the subfolder where your health data will be exported.")
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: currentPaywallContext)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
         #if DEBUG
         .sheet(isPresented: $showMarketingMetricSelection) {
             MarketingSheetWrapper {
@@ -254,14 +227,6 @@ struct ContentView: View {
                     healthSubfolder: vaultManager.healthSubfolder
                 )
             }
-        }
-        .sheet(isPresented: $showMarketingPaywall) {
-            PaywallView(context: .export)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .onReceive(NotificationCenter.default.publisher(for: MarketingCapture.dismissSheetNotification)) { _ in
-                    showMarketingPaywall = false
-                }
         }
         .sheet(isPresented: $showMarketingOnboarding) {
             OnboardingView(
@@ -403,14 +368,6 @@ struct ContentView: View {
                 showMarketingDailyNoteInjection = false
             },
 
-            // Paywall (standalone marketing sheet)
-            CaptureStep(name: "11-paywall", settle: .milliseconds(2000)) {
-                showMarketingPaywall = true
-            } cleanup: {
-                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
-                showMarketingPaywall = false
-            },
-
             // Onboarding (welcome step)
             CaptureStep(name: "12-onboarding", settle: .milliseconds(2200)) {
                 showMarketingOnboarding = true
@@ -467,23 +424,6 @@ struct ContentView: View {
         statusDismissTimer?.invalidate()
     }
 
-    private var currentPaywallContext: PricingAnalyticsPaywallContext {
-        exportTargetSelection == .connectedMac ? .macTarget : .export
-    }
-
-    private var currentExportTargetType: PricingAnalyticsExportTargetType {
-        exportTargetSelection == .connectedMac ? .connectedMac : .localFile
-    }
-
-    private func presentExportPaywall() {
-        PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-            context: currentPaywallContext,
-            targetType: currentExportTargetType,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-        showPaywall = true
-    }
-
     private func trackSuccessfulExport(
         targetType: PricingAnalyticsExportTargetType,
         startDate: Date,
@@ -499,7 +439,7 @@ struct ContentView: View {
         )
         PricingAnalyticsClient.shared.trackExportSucceeded(
             metadata: metadata,
-            quotaState: purchaseManager.analyticsQuotaState
+            quotaState: PurchaseManager.shared.analyticsQuotaState
         )
     }
 
@@ -540,12 +480,6 @@ struct ContentView: View {
     }
 
     private func exportData() {
-        // Double-check the paywall gate here too (e.g. if called programmatically).
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
-
         // In UI test mode, simulate export without real HealthKit/vault interactions.
         if TestMode.isUITesting {
             simulateTestExport()
@@ -623,9 +557,7 @@ struct ContentView: View {
                 dateRangeEnd: normalizedEndDate
             )
 
-            // Count this as one export action against the free quota.
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
                 trackSuccessfulExport(
                     targetType: .localFile,
                     startDate: normalizedStartDate,
@@ -684,10 +616,6 @@ struct ContentView: View {
     }
 
     private func exportDataToConnectedMac() {
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
         guard syncService.canExportToConnectedMac else {
             presentExportConfigurationError(syncService.macExportReadinessMessage)
             return
@@ -734,15 +662,6 @@ struct ContentView: View {
                 )
 
                 guard activeMacExportJobID == jobID else { return }
-
-                guard purchaseManager.canExport else {
-                    presentExportPaywall()
-                    finishMacExportPreparationStopped(
-                        jobID: jobID,
-                        message: "Export limit reached. Upgrade to export more."
-                    )
-                    return
-                }
 
                 guard syncService.canExportToConnectedMac else {
                     finishMacExportPreparationFailed(
@@ -860,7 +779,6 @@ struct ContentView: View {
         )
 
         if result.successCount > 0, !macExportQuotaRecorded {
-            purchaseManager.recordExportUse()
             macExportQuotaRecorded = true
             trackSuccessfulExport(
                 targetType: .connectedMac,
@@ -1024,7 +942,6 @@ struct ContentView: View {
             default:
                 exportStatusMessage = "Successfully exported 1 files"
                 vaultManager.lastExportStatus = "Exported 1 files"
-                purchaseManager.recordExportUse()
                 exportProgress = 1.0
                 startStatusDismissTimer()
             }
@@ -1033,101 +950,6 @@ struct ContentView: View {
 
     private func effectiveExportDateRange() -> (startDate: Date, endDate: Date) {
         (startDate, endDate)
-    }
-}
-
-// MARK: - Discord Promo Banner
-
-struct DiscordPromoBanner: View {
-    private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
-    let onClose: () -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Spacing.sm) {
-                    bannerMessage
-                    HStack(spacing: Spacing.sm) {
-                        bannerJoinLink
-                        bannerDismissButton
-                    }
-                }
-            } else {
-                HStack(spacing: Spacing.sm) {
-                    bannerMessage
-                    Spacer(minLength: Spacing.sm)
-                    bannerJoinLink
-                    bannerDismissButton
-                }
-            }
-        }
-        .padding(.horizontal, Spacing.md)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.ultraThinMaterial)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Join the Health.md Discord community.")
-    }
-
-    private var bannerMessage: some View {
-        HStack(spacing: Spacing.sm) {
-            Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.accent)
-                .frame(width: 26, height: 26)
-                .background(
-                    Circle()
-                        .fill(Color.accentSubtle)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Join the community")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("Chat with us on Discord")
-                    .font(.caption)
-                    .foregroundStyle(Color.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var bannerJoinLink: some View {
-        Link(destination: discordURL) {
-            Text("Join")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.accent)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color.accentSubtle)
-                )
-        }
-    }
-
-    private var bannerDismissButton: some View {
-        Button(action: onClose) {
-            Image(systemName: "xmark")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Color.textMuted)
-                .padding(6)
-                .background(
-                    Circle()
-                        .fill(Color.white.opacity(0.06))
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Dismiss Discord banner")
     }
 }
 
@@ -1151,24 +973,11 @@ struct ScheduleTabView: View {
 struct SettingsTabView: View {
     @ObservedObject var vaultManager: VaultManager
     @ObservedObject var advancedSettings: AdvancedExportSettings
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @Binding var showFolderPicker: Bool
     @State private var showMailCompose = false
-    @State private var showPaywall = false
-    private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
     @State private var debugResult: String = ""
     @State private var showDebugAlert = false
     @State private var isRunningDebug = false
-
-    private var unlockSubtitle: String {
-        if purchaseManager.isUnlocked {
-            return "Unlocked"
-        }
-        if let price = purchaseManager.product?.displayPrice {
-            return "\(price) — remove the 3-export limit"
-        }
-        return "One-time unlock — remove the 3-export limit"
-    }
 
     private var showDebugTools: Bool {
         #if DEBUG
@@ -1231,17 +1040,6 @@ struct SettingsTabView: View {
 
                 // Settings options with Liquid Glass cards
                 VStack(spacing: Spacing.md) {
-                // Full Access — show unlock CTA only when not unlocked
-                if !purchaseManager.isUnlocked {
-                    SettingsRow(
-                        icon: "lock.fill",
-                        title: "Unlock Full Access",
-                        subtitle: unlockSubtitle,
-                        isActive: false,
-                        action: { showPaywall = true }
-                    )
-                }
-
                 // Vault selection
                 SettingsRow(
                     icon: "folder.fill",
@@ -1249,14 +1047,6 @@ struct SettingsTabView: View {
                     subtitle: vaultManager.vaultURL != nil ? vaultManager.vaultName : "Not selected",
                     isActive: vaultManager.vaultURL != nil,
                     action: { showFolderPicker = true }
-                )
-
-                SettingsRow(
-                    icon: "bubble.left.and.bubble.right.fill",
-                    title: "Join our Discord",
-                    subtitle: "Chat with the community",
-                    isActive: true,
-                    action: { UIApplication.shared.open(discordURL) }
                 )
 
                 // Send Feedback
@@ -1320,11 +1110,6 @@ struct SettingsTabView: View {
         .scrollIndicators(.hidden)
         .sheet(isPresented: $showMailCompose) {
             MailComposeView()
-        }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .settings)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .alert("Receipt Verification", isPresented: $showDebugAlert) {
             Button("OK", role: .cancel) {}

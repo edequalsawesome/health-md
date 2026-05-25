@@ -69,7 +69,7 @@ nonisolated final class PricingAnalyticsClient: @unchecked Sendable {
         #if DEBUG
         ProcessInfo.processInfo.environment["PRICING_ANALYTICS_ENABLED"] == "1"
         #else
-        true
+        false
         #endif
     }
 

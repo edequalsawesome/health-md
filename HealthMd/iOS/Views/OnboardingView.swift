@@ -1,5 +1,4 @@
 import SwiftUI
-import StoreKit
 
 // MARK: - Onboarding Flow
 
@@ -8,33 +7,24 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showFolderPicker: Bool
     @ObservedObject var vaultManager: VaultManager
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     let onComplete: () -> Void
     private let analytics = PricingAnalyticsClient.shared
 
     @State private var currentStep = 0
     @State private var animateIn = false
     @State private var direction: TransitionDirection = .forward
-    @State private var didTrackUnlockStepPaywallShown = false
 
-    private let totalSteps = 5
-    private let unlockStepIndex = 3
-    private let readyStepIndex = 4
+    private let totalSteps = 4
+    private let readyStepIndex = 3
 
     private var isTechnicalStep: Bool {
         currentStep == 0
             || currentStep == 1
             || currentStep == 2
-            || currentStep == unlockStepIndex
             || currentStep == readyStepIndex
     }
 
-    private var unlockPriceLabel: String? {
-        purchaseManager.product?.displayPrice
-    }
-
     /// Whether the user has satisfied the current step's requirement and may continue.
-    /// The unlock step (index 3) renders its own buttons and is not gated here.
     /// Health Access (step 1) is intentionally not gated — denying the iOS system
     /// permission dialog would otherwise trap the user, since iOS only shows it
     /// once per install. The user can grant later via Settings > Health.
@@ -83,22 +73,7 @@ struct OnboardingView: View {
                                 onPickFolder: { showFolderPicker = true }
                             )
                             .transition(stepTransition)
-                        case 3:
-                            TechnicalUnlockStep(
-                                purchaseManager: purchaseManager,
-                                unlockPriceLabel: unlockPriceLabel,
-                                animateIn: animateIn,
-                                totalSteps: totalSteps,
-                                onPurchase: {
-                                    Task { await purchaseManager.purchase() }
-                                },
-                                onContinueFree: advance,
-                                onRestore: {
-                                    Task { await purchaseManager.restore() }
-                                }
-                            )
-                            .transition(stepTransition)
-                        case 4:
+                        case readyStepIndex:
                             TechnicalReadyStep(
                                 healthAuthorized: healthKitManager.isAuthorized,
                                 folderSelected: vaultManager.vaultURL != nil,
@@ -116,59 +91,55 @@ struct OnboardingView: View {
                 .scrollIndicators(isTechnicalStep ? .hidden : .automatic)
                 .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.85), value: currentStep)
 
-                // Navigation buttons. The paywall owns its technical action stack so
-                // the price strip and buttons stay in one scrollable composition.
-                if currentStep != unlockStepIndex {
-                    VStack(spacing: Spacing.md) {
-                        if currentStep == 0 {
-                            TechnicalPrimaryButton(action: advance)
-                        } else if currentStep == 1 {
-                            TechnicalAccessButton(
-                                isAuthorized: healthKitManager.isAuthorized,
-                                action: {
-                                    Task {
-                                        do {
-                                            try await healthKitManager.requestAuthorization()
-                                            analytics.trackHealthAuthorizationCompleted(
-                                                status: healthAuthorizationAnalyticsStatus
-                                            )
-                                        } catch {
-                                            analytics.trackHealthAuthorizationCompleted(status: .unknown)
-                                        }
+                VStack(spacing: Spacing.md) {
+                    if currentStep == 0 {
+                        TechnicalPrimaryButton(action: advance)
+                    } else if currentStep == 1 {
+                        TechnicalAccessButton(
+                            isAuthorized: healthKitManager.isAuthorized,
+                            action: {
+                                Task {
+                                    do {
+                                        try await healthKitManager.requestAuthorization()
+                                        analytics.trackHealthAuthorizationCompleted(
+                                            status: healthAuthorizationAnalyticsStatus
+                                        )
+                                    } catch {
+                                        analytics.trackHealthAuthorizationCompleted(status: .unknown)
                                     }
                                 }
-                            )
-                            TechnicalPrimaryButton(action: advance)
-                        } else if currentStep == 2 {
-                            TechnicalPrimaryButton(
-                                isDisabled: !canAdvance,
-                                action: advance
-                            )
-
-                            if !canAdvance {
-                                TechnicalContinueHint()
                             }
-                        } else if currentStep == readyStepIndex {
-                            TechnicalPrimaryButton(
-                                title: "GET STARTED",
-                                accessibilityLabel: "Get Started",
-                                action: advance
-                            )
-                        } else {
-                            PrimaryButton(
-                                currentStep == totalSteps - 1 ? "Get Started" : "Continue",
-                                icon: currentStep == totalSteps - 1 ? "checkmark" : "circle.fill",
-                                isDisabled: !canAdvance,
-                                action: advance
-                            )
+                        )
+                        TechnicalPrimaryButton(action: advance)
+                    } else if currentStep == 2 {
+                        TechnicalPrimaryButton(
+                            isDisabled: !canAdvance,
+                            action: advance
+                        )
+
+                        if !canAdvance {
+                            TechnicalContinueHint()
                         }
+                    } else if currentStep == readyStepIndex {
+                        TechnicalPrimaryButton(
+                            title: "GET STARTED",
+                            accessibilityLabel: "Get Started",
+                            action: advance
+                        )
+                    } else {
+                        PrimaryButton(
+                            currentStep == totalSteps - 1 ? "Get Started" : "Continue",
+                            icon: currentStep == totalSteps - 1 ? "checkmark" : "circle.fill",
+                            isDisabled: !canAdvance,
+                            action: advance
+                        )
                     }
-                    .padding(.horizontal, isTechnicalStep ? 44 : Spacing.lg)
-                    .padding(.bottom, isTechnicalStep ? 20 : Spacing.xl)
-                    .opacity(animateIn ? 1 : 0)
-                    .offset(y: reduceMotion ? 0 : (animateIn ? 0 : 12))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.4).delay(0.3), value: animateIn)
                 }
+                .padding(.horizontal, isTechnicalStep ? 44 : Spacing.lg)
+                .padding(.bottom, isTechnicalStep ? 20 : Spacing.xl)
+                .opacity(animateIn ? 1 : 0)
+                .offset(y: reduceMotion ? 0 : (animateIn ? 0 : 12))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.4).delay(0.3), value: animateIn)
             }
         }
         .onAppear {
@@ -180,16 +151,6 @@ struct OnboardingView: View {
                         animateIn = true
                     }
                 }
-            }
-        }
-        .onChange(of: purchaseManager.isUnlocked) { _, unlocked in
-            if unlocked && currentStep == unlockStepIndex {
-                advance()
-            }
-        }
-        .onChange(of: currentStep) { _, step in
-            if step == unlockStepIndex {
-                trackUnlockStepPaywallShown()
             }
         }
     }
@@ -206,16 +167,12 @@ struct OnboardingView: View {
 
     private func advance() {
         if currentStep >= totalSteps - 1 {
-            analytics.trackOnboardingCompleted(quotaState: purchaseManager.analyticsQuotaState)
+            analytics.trackOnboardingCompleted(quotaState: PurchaseManager.shared.analyticsQuotaState)
             onComplete()
             return
         }
 
-        var nextStep = currentStep + 1
-        // Skip the paywall for legacy users / re-installs that are already unlocked.
-        if nextStep == unlockStepIndex && purchaseManager.isUnlocked {
-            nextStep += 1
-        }
+        let nextStep = currentStep + 1
 
         direction = .forward
         animateIn = false
@@ -246,14 +203,6 @@ struct OnboardingView: View {
         return healthKitManager.isAuthorized ? .authorized : .notAuthorized
     }
 
-    private func trackUnlockStepPaywallShown() {
-        guard !didTrackUnlockStepPaywallShown else { return }
-        didTrackUnlockStepPaywallShown = true
-        analytics.trackPaywallShown(
-            context: .onboarding,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-    }
 }
 
 private enum TransitionDirection {
@@ -1716,393 +1665,7 @@ private struct TechnicalHintBracket: View {
     }
 }
 
-// MARK: - Step 4: Unlock
-
-private struct TechnicalUnlockStep: View {
-    @ObservedObject var purchaseManager: PurchaseManager
-    let unlockPriceLabel: String?
-    let animateIn: Bool
-    let totalSteps: Int
-    let onPurchase: () -> Void
-    let onContinueFree: () -> Void
-    let onRestore: () -> Void
-
-    private var purchaseButtonTitle: String {
-        if let unlockPriceLabel {
-            return "UNLOCK FOR \(unlockPriceLabel.uppercased())"
-        }
-
-        return "UNLOCK FULL ACCESS"
-    }
-
-    private var purchaseAccessibilityLabel: String {
-        if let unlockPriceLabel {
-            return "Unlock full access for \(unlockPriceLabel)"
-        }
-
-        return "Unlock full access"
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            // Same TechnicalHeader component used by slides 1 and 2; the paywall
-            // only overrides the visual step number to display 05 … 06.
-            TechnicalHeader(currentStep: 5, totalSteps: totalSteps)
-                .staggerIn(animateIn, index: 0)
-
-            TechnicalUnlockHeroPanel()
-                .heroEntrance(animateIn)
-                .padding(.top, 20)
-
-            VStack(spacing: 8) {
-                Text("Unlock Full Access")
-                    .font(.system(size: 30, weight: .regular, design: .monospaced))
-                    .minimumScaleFactor(0.74)
-                    .lineLimit(1)
-                    .foregroundStyle(TechnicalPalette.primaryText)
-                    .tracking(0.9)
-                    .accessibilityAddTraits(.isHeader)
-
-                Capsule()
-                    .fill(TechnicalPalette.accent)
-                    .frame(width: 38, height: 3)
-                    .accessibilityHidden(true)
-
-                Text("A one-time purchase.\nNo subscription.\nAll future updates included.")
-                    .font(.system(size: 13.5, weight: .regular, design: .monospaced))
-                    .foregroundStyle(TechnicalPalette.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .staggerIn(animateIn, index: 1)
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
-
-            TechnicalPaywallBenefitsCard()
-                .staggerIn(animateIn, index: 2)
-                .padding(.horizontal, 22)
-                .padding(.top, 22)
-
-            TechnicalPriceStrip(priceLabel: unlockPriceLabel)
-                .staggerIn(animateIn, index: 3)
-                .padding(.horizontal, 22)
-                .padding(.top, 13)
-
-            if let error = purchaseManager.purchaseError {
-                TechnicalPaywallErrorText(error: error)
-                    .staggerIn(animateIn, index: 4)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 8)
-            }
-
-            TechnicalPrimaryButton(
-                title: purchaseButtonTitle,
-                isLoading: purchaseManager.isPurchasing,
-                isDisabled: purchaseManager.isPurchasing || purchaseManager.isRestoring,
-                height: 60,
-                titleFontSize: 16,
-                titleTracking: 1.9,
-                accessibilityLabel: purchaseAccessibilityLabel,
-                accessibilityHint: purchaseManager.isPurchasing
-                    ? "Purchase is in progress"
-                    : (purchaseManager.isRestoring ? "Restore is in progress" : ""),
-                action: onPurchase
-            )
-            .overlay(alignment: .leading) {
-                VerticalDashedLine()
-                    .stroke(TechnicalPalette.secondaryText.opacity(0.58), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    .frame(width: 1, height: 34)
-                    .offset(x: -10)
-                    .accessibilityHidden(true)
-            }
-            .staggerIn(animateIn, index: 5)
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-
-            TechnicalSecondaryButton(
-                title: "CONTINUE WITH 3 FREE EXPORTS",
-                isDisabled: purchaseManager.isPurchasing || purchaseManager.isRestoring,
-                action: onContinueFree
-            )
-            .staggerIn(animateIn, index: 6)
-            .padding(.horizontal, 22)
-            .padding(.top, 14)
-
-            TechnicalRestoreButton(
-                isRestoring: purchaseManager.isRestoring,
-                isDisabled: purchaseManager.isPurchasing || purchaseManager.isRestoring,
-                action: onRestore
-            )
-            .staggerIn(animateIn, index: 7)
-            .padding(.top, 14)
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 2)
-        .padding(.bottom, 28)
-    }
-}
-
-private struct TechnicalUnlockHeroPanel: View {
-    var body: some View {
-        // Reuse the same crystal-heart header/brand component as slides 1 and 2,
-        // only scaling it for the paywall composition and using the requested label.
-        WelcomeBrandPanel(
-            panelWidth: 136,
-            panelHeight: 104,
-            heartSize: 70,
-            label: "HEALTH MD",
-            labelHeight: 82,
-            corner: 18,
-            gridOffset: CGSize(width: 40, height: -30),
-            blendsHeartIntoBackground: true
-        )
-    }
-}
-
-private struct TechnicalPaywallBenefitsCard: View {
-    private let rows: [(icon: String, title: String, detail: String, index: String)] = [
-        (
-            icon: "infinity",
-            title: "UNLIMITED EXPORTS",
-            detail: "Export your health data as often as you need.",
-            index: "01"
-        ),
-        (
-            icon: "clock",
-            title: "SCHEDULED AUTOMATIC EXPORTS",
-            detail: "Set it once. We’ll handle the rest.",
-            index: "02"
-        ),
-        (
-            icon: "star",
-            title: "ALL FUTURE FEATURES",
-            detail: "New tools and capabilities added over time.",
-            index: "03"
-        )
-    ]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                TechnicalPaywallBenefitRow(
-                    icon: row.icon,
-                    title: row.title,
-                    detail: row.detail,
-                    index: row.index
-                )
-
-                if index < rows.count - 1 {
-                    HorizontalDashedLine()
-                        .stroke(
-                            TechnicalPalette.hairline,
-                            style: StrokeStyle(lineWidth: 1, dash: [2, 3])
-                        )
-                        .frame(height: 1)
-                        .padding(.horizontal, 12)
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(
-            ChamferedRectangle(corner: 18)
-                .fill(TechnicalPalette.background.opacity(0.66))
-        )
-        .overlay(
-            ChamferedRectangle(corner: 18)
-                .stroke(TechnicalPalette.hairline, lineWidth: 1)
-        )
-        .accessibilityElement(children: .contain)
-    }
-}
-
-private struct TechnicalPaywallBenefitRow: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let index: String
-
-    var body: some View {
-        TechnicalOnboardingRowContent(
-            icon: icon,
-            title: title,
-            detail: detail,
-            accessory: .index(index),
-            iconColor: TechnicalPalette.accent,
-            titleLineLimit: 2,
-            detailLineLimit: 2,
-            accessibilityLabel: "\(index). \(title). \(detail)"
-        )
-    }
-}
-
-private struct TechnicalPriceStrip: View {
-    let priceLabel: String?
-
-    private var primaryLabel: String {
-        priceLabel ?? "ONE-TIME"
-    }
-
-    private var secondaryLabel: String {
-        priceLabel == nil ? "UNLOCK" : "ONCE"
-    }
-
-    private var accessibilityText: String {
-        if let priceLabel {
-            return "\(priceLabel) once"
-        }
-
-        return "One-time unlock"
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(primaryLabel)
-                .font(.system(size: 30, weight: .regular, design: .monospaced))
-                .foregroundStyle(TechnicalPalette.accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-
-            Text(secondaryLabel)
-                .font(.system(size: 12.5, weight: .regular, design: .monospaced))
-                .tracking(1.6)
-                .foregroundStyle(TechnicalPalette.primaryText.opacity(0.72))
-
-            Spacer(minLength: 8)
-
-            VerticalDashedLine()
-                .stroke(TechnicalPalette.hairline, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                .frame(width: 1, height: 34)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .trailing, spacing: 5) {
-                DottedGrid(columns: 4, rows: 3, dotSize: 1.35, spacing: 5)
-                    .foregroundStyle(TechnicalPalette.hairline)
-
-                PlusMark(size: 8)
-                    .foregroundStyle(TechnicalPalette.hairline)
-            }
-            .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
-        .frame(height: 52)
-        .background(
-            ChamferedRectangle(corner: 15)
-                .fill(TechnicalPalette.background.opacity(0.58))
-        )
-        .overlay(
-            ChamferedRectangle(corner: 15)
-                .stroke(TechnicalPalette.hairline, lineWidth: 1)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
-    }
-}
-
-private struct TechnicalSecondaryButton: View {
-    let title: String
-    var isDisabled: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Text(title)
-                    .font(.system(size: 12.5, weight: .regular, design: .monospaced))
-                    .tracking(1.15)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.58)
-            }
-            .foregroundStyle(TechnicalPalette.accent.opacity(isDisabled ? 0.48 : 1))
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(
-                ChamferedRectangle(corner: 12)
-                    .fill(TechnicalPalette.background.opacity(isDisabled ? 0.36 : 0.58))
-            )
-            .overlay(
-                ChamferedRectangle(corner: 12)
-                    .stroke(TechnicalPalette.hairline.opacity(isDisabled ? 0.55 : 1), lineWidth: 1)
-            )
-            .overlay(alignment: .topLeading) {
-                ButtonCornerTicks()
-                    .foregroundStyle(TechnicalPalette.hairline.opacity(isDisabled ? 0.38 : 0.86))
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .accessibilityLabel(title.capitalized)
-    }
-}
-
-private struct TechnicalRestoreButton: View {
-    let isRestoring: Bool
-    var isDisabled: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                TechnicalHintBracket(isLeading: true)
-
-                if isRestoring {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(TechnicalPalette.secondaryText)
-                }
-
-                Text("RESTORE PURCHASE")
-                    .font(.system(size: 10, weight: .regular, design: .monospaced))
-                    .tracking(2)
-                    .foregroundStyle(TechnicalPalette.secondaryText)
-                    .lineLimit(1)
-
-                TechnicalHintBracket(isLeading: false)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 26)
-            .opacity(isDisabled && !isRestoring ? 0.52 : 1)
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .accessibilityLabel("Restore purchase")
-    }
-}
-
-private struct TechnicalPaywallErrorText: View {
-    let error: String
-
-    private var color: Color {
-        error.contains("cody@isolated.tech")
-            ? TechnicalPalette.secondaryText
-            : Color.error
-    }
-
-    var body: some View {
-        Text(error)
-            .font(.system(size: 11, weight: .regular, design: .monospaced))
-            .foregroundStyle(color)
-            .multilineTextAlignment(.center)
-            .lineSpacing(3)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(
-                ChamferedRectangle(corner: 10)
-                    .fill(TechnicalPalette.background.opacity(0.58))
-            )
-            .overlay(
-                ChamferedRectangle(corner: 10)
-                    .stroke(TechnicalPalette.hairline, lineWidth: 1)
-            )
-    }
-}
-
-// MARK: - Step 6: Ready
+// MARK: - Step 4: Ready
 
 private struct TechnicalReadyStep: View {
     let healthAuthorized: Bool

@@ -222,56 +222,6 @@ final class ExportJourneyUITests: XCTestCase {
         XCTAssertTrue(previewButton.isEnabled, "Preview should remain available for Mac-only export without a local folder")
     }
 
-    func testPaywallShown_forMacTargetWhenQuotaExhausted() throws {
-        let app = UITestLaunchHelper.configuredApp(
-            healthAuthorized: true,
-            vaultSelected: false,
-            freeExportsUsed: 3,
-            syncState: "connected",
-            macExportStatus: "ready"
-        )
-        app.launch()
-
-        let macTarget = app.buttons[UITestLaunchHelper.Export.macTargetOption]
-        XCTAssertTrue(macTarget.waitForExistence(timeout: 5), "Mac target row should be visible")
-        XCTAssertTrue(waitForEnabled(macTarget), "Mac target should be enabled")
-        macTarget.tap()
-
-        let exportButton = app.buttons[UITestLaunchHelper.Export.exportButton]
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 5), "Export button should be visible")
-        XCTAssertTrue(exportButton.isEnabled, "Mac target should satisfy export readiness even without local folder")
-        exportButton.tap()
-
-        let unlockTitle = app.staticTexts["Unlock Health.md"]
-        XCTAssertTrue(unlockTitle.waitForExistence(timeout: 5), "Paywall should appear before a Mac payload is prepared when quota is exhausted")
-    }
-
-    func testPaywallShown_forMacTargetWhenQuotaExhaustedWithAnalyticsOffline() throws {
-        let app = UITestLaunchHelper.configuredApp(
-            healthAuthorized: true,
-            vaultSelected: false,
-            freeExportsUsed: 3,
-            syncState: "connected",
-            macExportStatus: "ready",
-            analyticsTransport: "offline",
-            remoteConfig: "offline"
-        )
-        app.launch()
-
-        let macTarget = app.buttons[UITestLaunchHelper.Export.macTargetOption]
-        XCTAssertTrue(macTarget.waitForExistence(timeout: 5), "Mac target row should be visible")
-        XCTAssertTrue(waitForEnabled(macTarget), "Mac target should be enabled")
-        macTarget.tap()
-
-        let exportButton = app.buttons[UITestLaunchHelper.Export.exportButton]
-        XCTAssertTrue(exportButton.waitForExistence(timeout: 5), "Export button should be visible")
-        XCTAssertTrue(exportButton.isEnabled, "Mac target should satisfy export readiness even without local folder")
-        exportButton.tap()
-
-        let unlockTitle = app.staticTexts["Unlock Health.md"]
-        XCTAssertTrue(unlockTitle.waitForExistence(timeout: 5), "Quota gate should beat Mac payload preparation with analytics offline")
-    }
-
     // MARK: - Date Range Presets
 
     func testDateRangePresets_visibleAndCustomPickersHiddenByDefault() throws {

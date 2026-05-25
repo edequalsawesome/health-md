@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		6269B67C2F43C8D50067D253 /* AppsFlyerLib in Frameworks */ = {isa = PBXBuildFile; productRef = 6269B67B2F43C8D50067D253 /* AppsFlyerLib */; };
 		CB99351F1CF717A8DA7580E9 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5425056890095234B6962E97 /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
@@ -41,14 +40,13 @@
 		62A1B0022F50A00100000002 /* HealthMdTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HealthMdTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		62CC00012F15D70300F9103F /* Health.md.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Health.md.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0001002FAA000100AA0001 /* HealthMd.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = HealthMd.storekit; sourceTree = "<group>"; };
-		F830D69E44B7A19176A49955 /* HealthMdUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; name = HealthMdUITests.xctest; path = HealthMdUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F830D69E44B7A19176A49955 /* HealthMdUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HealthMdUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
 		624B99FD2F15D70400F9103F /* Exceptions for "HealthMd" folder in "HealthMd" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				AppsFlyerSecrets.example.plist,
 				Info.plist,
 				macOS/AppIcon.icns,
 				"macOS/FolderPicker+macOS.swift",
@@ -62,7 +60,6 @@
 				macOS/Views/MacMenuBarView.swift,
 				macOS/Views/MacMetricSelectionView.swift,
 				macOS/Views/MacOnboardingView.swift,
-				macOS/Views/MacPaywallView.swift,
 				macOS/Views/MacScheduleView.swift,
 				macOS/Views/MacSettingsView.swift,
 				macOS/Views/MacSyncView.swift,
@@ -73,7 +70,6 @@
 		62CC00092F15D70300F9103F /* Exceptions for "HealthMd" folder in "HealthMd-macOS" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				AppsFlyerSecrets.example.plist,
 				Info.plist,
 				iOS/AppIntents/ExportHealthDataDateRangeIntent.swift,
 				iOS/AppIntents/ExportHealthDataForDateIntent.swift,
@@ -99,7 +95,6 @@
 				iOS/Views/IndividualTrackingView.swift,
 				iOS/Views/MetricSelectionView.swift,
 				iOS/Views/OnboardingView.swift,
-				iOS/Views/PaywallView.swift,
 				iOS/Views/ScheduleSettingsView.swift,
 				iOS/Views/SyncSettingsView.swift,
 				iPad/iPadContentView.swift,
@@ -118,8 +113,6 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		474E108DFF68D9237B4DF895 /* HealthMdUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = HealthMdUITests;
 			sourceTree = "<group>";
 		};
@@ -134,8 +127,6 @@
 		};
 		62A1B0032F50A00100000003 /* HealthMdTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = HealthMdTests;
 			sourceTree = "<group>";
 		};
@@ -146,7 +137,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6269B67C2F43C8D50067D253 /* AppsFlyerLib in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -244,7 +234,6 @@
 			buildPhases = (
 				624B99EB2F15D70300F9103F /* Sources */,
 				624B99EC2F15D70300F9103F /* Frameworks */,
-				626D274F2F45239A00E1A5B6 /* Inject AppsFlyer Dev Key */,
 				624B99ED2F15D70300F9103F /* Resources */,
 			);
 			buildRules = (
@@ -256,7 +245,6 @@
 			);
 			name = HealthMd;
 			packageProductDependencies = (
-				6269B67B2F43C8D50067D253 /* AppsFlyerLib */,
 			);
 			productName = HealthMd;
 			productReference = 624B99EF2F15D70300F9103F /* HealthMd.app */;
@@ -340,7 +328,6 @@
 			mainGroup = 624B99E62F15D70300F9103F;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				6269B67A2F43C8D50067D253 /* XCRemoteSwiftPackageReference "AppsFlyerFramework" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 624B99F02F15D70300F9103F /* Products */;
@@ -385,31 +372,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		626D274F2F45239A00E1A5B6 /* Inject AppsFlyer Dev Key */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/scripts/inject-appsflyer-dev-key.sh",
-			);
-			name = "Inject AppsFlyer Dev Key";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppsFlyerSecrets.plist",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"$SRCROOT/scripts/inject-appsflyer-dev-key.sh\"";
-			showEnvVarsInLog = 0;
-		};
-/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		624B99EB2F15D70300F9103F /* Sources */ = {
@@ -638,7 +600,7 @@
 				CODE_SIGN_ENTITLEMENTS = HealthMd/HealthMd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 202605191229;
-				DEVELOPMENT_TEAM = 67KC823C9A;
+				DEVELOPMENT_TEAM = 7CNK4YPCQX;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HealthMd/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -650,7 +612,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 2.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.codybontecou.obsidianhealth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edequalsawesome.healthmd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -670,7 +632,7 @@
 				CODE_SIGN_ENTITLEMENTS = HealthMd/HealthMd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 202605191229;
-				DEVELOPMENT_TEAM = 67KC823C9A;
+				DEVELOPMENT_TEAM = 7CNK4YPCQX;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HealthMd/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -682,7 +644,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 2.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.codybontecou.obsidianhealth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edequalsawesome.healthmd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1006,7 +968,7 @@
 				CODE_SIGN_ENTITLEMENTS = HealthMd/HealthMd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 202605191229;
-				DEVELOPMENT_TEAM = 67KC823C9A;
+				DEVELOPMENT_TEAM = 7CNK4YPCQX;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HealthMd/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1018,7 +980,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 2.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.codybontecou.obsidianhealth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edequalsawesome.healthmd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphonesimulator;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1061,7 +1023,7 @@
 				CODE_SIGN_ENTITLEMENTS = HealthMd/HealthMd.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 202605191229;
-				DEVELOPMENT_TEAM = 67KC823C9A;
+				DEVELOPMENT_TEAM = 7CNK4YPCQX;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = HealthMd/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1073,7 +1035,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 2.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.codybontecou.obsidianhealth;
+				PRODUCT_BUNDLE_IDENTIFIER = com.edequalsawesome.healthmd;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphonesimulator;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1217,25 +1179,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		6269B67A2F43C8D50067D253 /* XCRemoteSwiftPackageReference "AppsFlyerFramework" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/AppsFlyerSDK/AppsFlyerFramework";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 6.17.8;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		6269B67B2F43C8D50067D253 /* AppsFlyerLib */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 6269B67A2F43C8D50067D253 /* XCRemoteSwiftPackageReference "AppsFlyerFramework" */;
-			productName = AppsFlyerLib;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 624B99E72F15D70300F9103F /* Project object */;
 }

@@ -4,32 +4,16 @@ import UserNotifications
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        if !TestMode.isUITesting {
-            AppsFlyerManager.shared.configure()
-        }
         return true
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         if !TestMode.isUITesting {
-            AppsFlyerManager.shared.start()
             Task { @MainActor in
                 await SchedulingManager.shared.drainPendingExportsIfNeeded(trigger: .appActive)
                 await SchedulingManager.shared.performCatchUpExportIfNeeded()
             }
         }
-    }
-
-    func application(_ app: UIApplication,
-                     open url: URL,
-                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        AppsFlyerManager.shared.handleOpenURL(url, options: options)
-    }
-
-    func application(_ application: UIApplication,
-                     continue userActivity: NSUserActivity,
-                     restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        AppsFlyerManager.shared.continueUserActivity(userActivity)
     }
 
     // MARK: - Remote notifications (server-driven scheduled exports)
@@ -116,7 +100,6 @@ struct HealthMdApp: App {
     @StateObject private var schedulingManager = SchedulingManager.shared
     @StateObject private var healthKitManager = HealthKitManager.shared
     @StateObject private var syncService = SyncService()
-    private let pricingAnalyticsClient = PricingAnalyticsClient.shared
 
     init() {
         configureTransparentTabBarAppearance()
@@ -184,7 +167,6 @@ struct HealthMdApp: App {
             schedule.isEnabled = true
             schedulingManager.schedule = schedule
             UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
-            UserDefaults.standard.set(true, forKey: "discordPromoDismissed")
         }
     }
     #endif
@@ -198,11 +180,7 @@ struct HealthMdApp: App {
             healthKitManager.isAuthorized = TestMode.healthAuthorized
             UserDefaults.standard.set(ExportTargetSelection.localIPhoneFolder.rawValue, forKey: ExportTargetSelection.storageKey)
 
-            // Purchase: set unlock/quota state without StoreKit
-            if TestMode.purchaseUnlocked {
-                PurchaseManager.shared.setUnlocked(true)
-            }
-            PurchaseManager.shared.setFreeExportsUsed(TestMode.freeExportsUsed)
+            PurchaseManager.shared.setUnlocked(true)
 
             // Sync: set connection/Mac-export state without Multipeer.
             syncService.configureForUITestingIfNeeded()

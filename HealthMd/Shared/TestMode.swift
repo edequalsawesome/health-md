@@ -28,7 +28,7 @@ enum TestMode {
         env("UITEST_PURCHASE_UNLOCKED") == "true"
     }
 
-    /// Number of free exports already consumed (0-3).
+    /// Legacy launch value retained for older UI test helpers.
     static var freeExportsUsed: Int {
         Int(env("UITEST_FREE_EXPORTS_USED") ?? "0") ?? 0
     }

@@ -19,7 +19,6 @@ enum AccessibilityID {
         static let cancelExportButton = "export.cancelButton"
         static let healthBadge = "export.healthBadge"
         static let vaultBadge = "export.vaultBadge"
-        static let freeExportsLabel = "export.freeExportsLabel"
         static let localTargetOption = "export.target.local"
         static let macTargetOption = "export.target.mac"
         static let datePresetTodayButton = "export.dateRange.preset.today"
@@ -44,17 +43,6 @@ enum AccessibilityID {
         static let endDatePicker = "exportModal.endDate"
         static let exportButton = "exportModal.exportButton"
         static let cancelButton = "exportModal.cancelButton"
-    }
-
-    // MARK: - Paywall
-    enum Paywall {
-        static let view = "paywall.view"
-        static let unlockButton = "paywall.unlockButton"
-        static let restoreButton = "paywall.restoreButton"
-        static let dismissButton = "paywall.dismissButton"
-        static let title = "paywall.title"
-        static let subtitle = "paywall.subtitle"
-        static let errorMessage = "paywall.errorMessage"
     }
 
     // MARK: - Schedule

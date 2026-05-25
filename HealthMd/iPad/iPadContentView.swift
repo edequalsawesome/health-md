@@ -27,8 +27,6 @@ struct iPadContentView: View {
     @State private var showSubfolderPrompt = false
     @State private var pendingFolderURL: URL?
     @State private var tempSubfolderName = ""
-    @State private var showPaywall = false
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
 
     var body: some View {
         NavigationSplitView {
@@ -53,13 +51,7 @@ struct iPadContentView: View {
                         showFolderPicker: $showFolderPicker,
                         canExport: canExport,
                         onCancelExport: cancelExport,
-                        onExportTapped: {
-                            if purchaseManager.canExport {
-                                exportData()
-                            } else {
-                                presentExportPaywall()
-                            }
-                        }
+                        onExportTapped: exportData
                     )
                 case .schedule:
                     iPadScheduleView()
@@ -108,11 +100,6 @@ struct iPadContentView: View {
             }
         } message: {
             Text("Enter a name for the subfolder where your health data will be exported.")
-        }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .export)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .alert("Error", isPresented: $showError) {
             Button("OK", role: .cancel) {}
@@ -174,15 +161,6 @@ struct iPadContentView: View {
             && !advancedSettings.exportFormats.isEmpty
     }
 
-    private func presentExportPaywall() {
-        PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-            context: .export,
-            targetType: .localFile,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-        showPaywall = true
-    }
-
     private func trackSuccessfulExport(startDate: Date, endDate: Date) {
         let metadata = PricingAnalyticsExportMetadata(
             targetType: .localFile,
@@ -194,7 +172,7 @@ struct iPadContentView: View {
         )
         PricingAnalyticsClient.shared.trackExportSucceeded(
             metadata: metadata,
-            quotaState: purchaseManager.analyticsQuotaState
+            quotaState: PurchaseManager.shared.analyticsQuotaState
         )
     }
 
@@ -229,11 +207,6 @@ struct iPadContentView: View {
     }
 
     private func exportData() {
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
-
         isExporting = true
         exportProgress = 0.0
         exportStatusMessage = ""
@@ -271,9 +244,7 @@ struct iPadContentView: View {
                 dateRangeEnd: normalizedEndDate
             )
 
-            // Count this as one export action against the free quota.
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
                 trackSuccessfulExport(
                     startDate: normalizedStartDate,
                     endDate: normalizedEndDate

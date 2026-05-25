@@ -308,10 +308,9 @@ final class CIQualityGateTests: XCTestCase {
             "HealthMd/iPad/iPadExportView.swift": [
                 ".accessibilityLabel(\"Stop export\")",
                 ".accessibilityLabel(\"Preview export\")",
-                ".accessibilityLabel(purchaseManager.canExport ? \"Review export\" : \"Unlock to export\")",
+                ".accessibilityLabel(\"Review export\")",
             ],
             "HealthMd/iPad/iPadSettingsView.swift": [
-                ".accessibilityLabel(\"Join our Discord\")",
                 ".accessibilityLabel(\"Send feedback\")",
                 ".accessibilityLabel(\"Report a bug on GitHub\")",
                 ".accessibilityLabel(\"Remove placeholder field \\(key)\")",

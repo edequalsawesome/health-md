@@ -12,7 +12,6 @@ struct iPadSettingsView: View {
     @ScaledMetric(relativeTo: .body) private var metricProgressWidth: CGFloat = 100
     @State private var showMetricSelection = false
     @State private var showMailCompose = false
-    private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
     private var usesVerticalControlRows: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
@@ -296,32 +295,6 @@ struct iPadSettingsView: View {
                             .foregroundStyle(Color.orange)
                     }
                 }
-            }
-
-            // MARK: Community
-            Section {
-                Button {
-                    UIApplication.shared.open(discordURL)
-                } label: {
-                    HStack {
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .foregroundStyle(Color.accent)
-                            .frame(width: 20)
-                        Text("Join our Discord")
-                        Spacer()
-                        Image(systemName: "arrow.up.forward")
-                            .font(.caption)
-                            .foregroundStyle(Color.textMuted)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Join our Discord")
-            } header: {
-                iPadBrandLabel("Community")
-            } footer: {
-                Text("Chat with other Health.md users, share feedback, and get help.")
-                    .font(Typography.monoCaption())
-                    .foregroundStyle(Color.textMuted)
             }
 
             // MARK: Feedback

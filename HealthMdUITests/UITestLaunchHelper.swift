@@ -22,7 +22,6 @@ enum UITestLaunchHelper {
         static let cancelExportButton = "export.cancelButton"
         static let healthBadge = "export.healthBadge"
         static let vaultBadge = "export.vaultBadge"
-        static let freeExportsLabel = "export.freeExportsLabel"
         static let localTargetOption = "export.target.local"
         static let macTargetOption = "export.target.mac"
         static let datePresetTodayButton = "export.dateRange.preset.today"
@@ -43,15 +42,6 @@ enum UITestLaunchHelper {
         static let endDatePicker = "exportModal.endDate"
         static let exportButton = "exportModal.exportButton"
         static let cancelButton = "exportModal.cancelButton"
-    }
-
-    enum Paywall {
-        static let view = "paywall.view"
-        static let unlockButton = "paywall.unlockButton"
-        static let restoreButton = "paywall.restoreButton"
-        static let dismissButton = "paywall.dismissButton"
-        static let title = "paywall.title"
-        static let subtitle = "paywall.subtitle"
     }
 
     enum Schedule {
@@ -127,15 +117,6 @@ enum UITestLaunchHelper {
             healthAuthorized: true,
             vaultSelected: true,
             purchaseUnlocked: true
-        )
-    }
-
-    /// App configured with free exports partially used.
-    static func freeQuotaApp(exportsUsed: Int) -> XCUIApplication {
-        configuredApp(
-            healthAuthorized: true,
-            vaultSelected: true,
-            freeExportsUsed: exportsUsed
         )
     }
 
