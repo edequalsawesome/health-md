@@ -21,7 +21,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Health.md on Apple Watch does not write health data; this permission is included only to satisfy HealthKit requirements.</string>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>com.codybontecou.obsidianhealth</string>
+	<string>com.edequalsawesome.healthmd</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKRunsIndependentlyOfCompanionApp</key>

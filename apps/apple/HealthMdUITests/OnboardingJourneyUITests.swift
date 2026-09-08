@@ -25,7 +25,6 @@ final class OnboardingJourneyUITests: XCTestCase {
 
         // Keep folder setup optional and verify the explicit skip path remains usable.
         tapButton("Skip for Now", in: app)
-        tapButton("Try 10 Free Exports", in: app)
         tapButton("Create My First Export", in: app)
 
         let markdownRow = app.descendants(matching: .any)[
@@ -149,7 +148,6 @@ final class OnboardingJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select Export Folder"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Skip for Now"].exists)
         tapButton("Skip for Now", in: app)
-        tapButton("Try 10 Free Exports", in: app)
 
         XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Choose Folder"].exists)

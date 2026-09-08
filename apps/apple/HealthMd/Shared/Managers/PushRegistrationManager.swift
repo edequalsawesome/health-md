@@ -26,7 +26,7 @@ final class PushRegistrationManager: @unchecked Sendable {
 
     private let logger = Logger(subsystem: "com.codybontecou.healthmd", category: "PushRegistration")
     private let session: URLSession
-    private let baseURL: URL
+    private let baseURL: URL?
 
     /// Keychain service identifier (matches PurchaseManager's so all
     /// HealthMd-related items live under the same service).
@@ -36,7 +36,7 @@ final class PushRegistrationManager: @unchecked Sendable {
 
     init(
         session: URLSession = .shared,
-        baseURL: URL = URL(string: "https://healthmd-receipt-verifier.costream.workers.dev")!
+        baseURL: URL? = nil
     ) {
         self.session = session
         self.baseURL = baseURL
@@ -83,6 +83,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     /// system for an APNs device token. Safe to call repeatedly.
     @MainActor
     func registerForRemoteNotificationsIfNeeded() async {
+        guard baseURL != nil else { return }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
@@ -111,6 +112,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     /// Called by the app delegate from
     /// `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
     func submitDeviceToken(_ token: Data) {
+        guard baseURL != nil else { return }
         let hex = token.map { String(format: "%02x", $0) }.joined()
         logger.info("APNs token captured: \(hex.prefix(8), privacy: .public)…")
         writeKeychainString(account: Self.deviceTokenKeychainAccount, value: hex)
@@ -138,6 +140,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     /// Upsert the schedule on the server. Sends `isEnabled: false` to drop
     /// the row when scheduling is turned off.
     func syncSchedule(_ schedule: ExportSchedule) {
+        guard baseURL != nil else { return }
         let timezone = TimeZone.current.identifier
         Task { await self.postUpsertSchedule(schedule, timezone: timezone) }
     }
@@ -211,6 +214,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     // MARK: - Networking
 
     private func postJSON<T: Encodable>(path: String, body: T, label: String) async {
+        guard let baseURL else { return }
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

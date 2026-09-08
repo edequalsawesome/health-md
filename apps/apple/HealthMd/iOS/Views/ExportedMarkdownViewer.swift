@@ -54,6 +54,7 @@ struct ExportedMarkdownViewer: View {
                             loadRequestID = UUID()
                         }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Color.bgPrimary)
                         .accessibilityIdentifier(AccessibilityID.ExportedFile.retry)
                     }
                 } else if let document {

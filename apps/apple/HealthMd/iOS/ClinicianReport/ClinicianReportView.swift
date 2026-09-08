@@ -409,6 +409,7 @@ struct ClinicianReportView: View {
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.bgPrimary)
                 .buttonBorderShape(.roundedRectangle(radius: GeistRadius.sm))
                 .tint(Color.accent)
                 .disabled(!viewModel.canGenerateReport)
@@ -450,6 +451,7 @@ struct ClinicianReportView: View {
                     )
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .buttonBorderShape(.roundedRectangle(radius: GeistRadius.sm))
             .tint(Color.accent)
             .accessibilityIdentifier(AccessibilityID.ClinicianReport.edit)
@@ -493,6 +495,7 @@ struct ClinicianReportView: View {
                     )
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .buttonBorderShape(.roundedRectangle(radius: GeistRadius.sm))
             .tint(Color.accent)
             .accessibilityIdentifier(AccessibilityID.ClinicianReport.share)
@@ -506,6 +509,7 @@ struct ClinicianReportView: View {
                     )
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .buttonBorderShape(.roundedRectangle(radius: GeistRadius.sm))
             .tint(Color.accent)
             .disabled(!viewModel.canGeneratePDF)

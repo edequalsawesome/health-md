@@ -290,11 +290,11 @@ struct MacGeneralSettingsView: View {
             }
 
             Section {
-                Text("Health.md collects limited product events using a random app-install identifier for setup, export-shape, and purchase-flow analytics.")
+                Text("Product analytics are disabled in this personal build.")
                     .font(BrandTypography.bodyMedium())
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text("Analytics never includes health values, metric names, health dates, exported files, paths, peer names, or credentials. It is not used for advertising or cross-app tracking.")
+                Text("Setup, export, and purchase events are not sent to the upstream analytics service.")
                     .font(BrandTypography.caption())
                     .foregroundStyle(Color.textMuted)
                     .fixedSize(horizontal: false, vertical: true)

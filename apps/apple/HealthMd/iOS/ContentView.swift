@@ -46,14 +46,12 @@ struct ContentView: View {
     @State private var exportFolderBrowserTarget: ExportPresentationTarget?
     @State private var browsedFileURL: URL?
     @State private var showExportFolderBrowser = false
-    @State private var showPaywall = false
     @State private var showExportProfiles = false
     @State private var showClinicianReport = false
     @State private var showMarketingMetricSelection = false
     @State private var showMarketingFormatCustomization = false
     @State private var showMarketingIndividualTracking = false
     @State private var showMarketingDailyNoteInjection = false
-    @State private var showMarketingPaywall = false
     @State private var showMarketingOnboarding = false
     @AppStorage(ExportTargetSelection.storageKey) private var exportTargetSelection: ExportTargetSelection = .localIPhoneFolder
     @State private var profileCoordinator: ExportProfileCoordinator?
@@ -68,7 +66,6 @@ struct ContentView: View {
     @AppStorage("discordPromoDismissed") private var discordPromoDismissed = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @Environment(\.requestReview) private var requestReview
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
 
     init() {
         let savedDateRange = Self.initialDateRangeSelection()
@@ -315,11 +312,6 @@ struct ContentView: View {
                 releaseQuickLookAccess()
             }
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: currentPaywallContext)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
         .sheet(isPresented: $showExportProfiles) {
             if let profileCoordinator {
                 NavigationStack {
@@ -380,14 +372,6 @@ struct ContentView: View {
                     healthSubfolder: vaultManager.healthSubfolder
                 )
             }
-        }
-        .sheet(isPresented: $showMarketingPaywall) {
-            PaywallView(context: .export)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .onReceive(NotificationCenter.default.publisher(for: MarketingCapture.dismissSheetNotification)) { _ in
-                    showMarketingPaywall = false
-                }
         }
         .sheet(isPresented: $showMarketingOnboarding) {
             OnboardingView(
@@ -456,14 +440,6 @@ struct ContentView: View {
         }
         .task {
             #if DEBUG
-            if MarketingCapture.isIAPReviewActive {
-                vaultManager.setTestVault()
-                selectedTab = .settings
-                try? await Task.sleep(for: .milliseconds(900))
-                showMarketingPaywall = true
-                return
-            }
-
             if MarketingCapture.isActive {
                 vaultManager.setTestVault()
                 try? await Task.sleep(for: .milliseconds(800))
@@ -615,14 +591,6 @@ struct ContentView: View {
             } cleanup: {
                 NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
                 showMarketingDailyNoteInjection = false
-            },
-
-            // Paywall (standalone marketing sheet)
-            CaptureStep(name: "11-paywall", settle: .milliseconds(2000)) {
-                showMarketingPaywall = true
-            } cleanup: {
-                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
-                showMarketingPaywall = false
             },
 
             // Onboarding (welcome step)
@@ -853,10 +821,6 @@ struct ContentView: View {
         showError = true
     }
 
-    private var currentPaywallContext: PricingAnalyticsPaywallContext {
-        exportTargetSelection == .connectedMac ? .macTarget : .export
-    }
-
     private var currentExportTargetType: PricingAnalyticsExportTargetType {
         switch exportTargetSelection {
         case .localIPhoneFolder:
@@ -866,15 +830,6 @@ struct ContentView: View {
         case .apiEndpoint:
             return .apiEndpoint
         }
-    }
-
-    private func presentExportPaywall() {
-        PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-            context: currentPaywallContext,
-            targetType: currentExportTargetType,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-        showPaywall = true
     }
 
     private func trackSuccessfulExport(
@@ -892,7 +847,7 @@ struct ContentView: View {
         )
         PricingAnalyticsClient.shared.trackExportSucceeded(
             metadata: metadata,
-            quotaState: purchaseManager.analyticsQuotaState
+            quotaState: PurchaseManager.shared.analyticsQuotaState
         )
     }
 
@@ -1034,13 +989,6 @@ struct ContentView: View {
                 }
                 return
             }
-        }
-
-        // Keep the established quota behavior once Health and output setup are
-        // complete; target validation happens after access is available.
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
         }
 
         switch exportTargetSelection {
@@ -1197,7 +1145,7 @@ struct ContentView: View {
 
             // Count this as one export action against the free quota.
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
+                PurchaseManager.shared.recordExportUse()
                 trackSuccessfulExport(
                     targetType: .localFile,
                     startDate: normalizedStartDate,
@@ -1279,10 +1227,6 @@ struct ContentView: View {
     }
 
     private func exportDataToAPIEndpoint() {
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
         guard let apiDestination = apiExportSettings.destinationSnapshot else {
             presentExportConfigurationError("Configure a valid API endpoint before exporting.")
             return
@@ -1350,7 +1294,7 @@ struct ContentView: View {
             )
 
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
+                PurchaseManager.shared.recordExportUse()
                 trackSuccessfulExport(
                     targetType: .apiEndpoint,
                     startDate: normalizedStartDate,
@@ -1407,10 +1351,6 @@ struct ContentView: View {
     }
 
     private func exportDataToConnectedMac() {
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            return
-        }
         guard canExportToConnectedMacWithCurrentSettings else {
             presentExportConfigurationError(syncService.macExportReadinessMessage(requiring: advancedSettings))
             return
@@ -1525,15 +1465,6 @@ struct ContentView: View {
                 }
 
                 guard activeMacExportJobID == jobID else { return }
-
-                guard purchaseManager.canExport else {
-                    presentExportPaywall()
-                    finishMacExportPreparationStopped(
-                        jobID: jobID,
-                        message: "Export limit reached. Upgrade to export more."
-                    )
-                    return
-                }
 
                 guard canExportToConnectedMacWithCurrentSettings else {
                     finishMacExportPreparationFailed(
@@ -1662,15 +1593,6 @@ struct ContentView: View {
         let chunks = MacExportStreamingJobBuilder.chunks(for: metadata.transferDates)
 
         guard activeMacExportJobID == jobID else { return }
-
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
-            finishMacExportPreparationStopped(
-                jobID: jobID,
-                message: "Export limit reached. Upgrade to export more."
-            )
-            return
-        }
 
         guard canExportToConnectedMacWithCurrentSettings else {
             finishMacExportPreparationFailed(
@@ -2112,7 +2034,7 @@ struct ContentView: View {
             )
 
             if result.successCount > 0, !macExportQuotaRecorded {
-                purchaseManager.recordExportUse()
+                PurchaseManager.shared.recordExportUse()
                 macExportQuotaRecorded = true
                 trackSuccessfulExport(
                     targetType: .connectedMac,
@@ -2357,7 +2279,7 @@ struct ContentView: View {
                 partialExportNotice = PartialExportNotice(result: exportResult)
                 exportStatusMessage = "Exported 1 file with 1 warning"
                 vaultManager.lastExportStatus = "Partial export: 1 warning"
-                purchaseManager.recordExportUse()
+                PurchaseManager.shared.recordExportUse()
             case "fail", "no-data":
                 exportStatusMessage = "No matching health data"
                 vaultManager.lastExportStatus = "No health data"
@@ -2376,7 +2298,7 @@ struct ContentView: View {
                         securityScopedRootURL: nil
                     )
                 }
-                purchaseManager.recordExportUse()
+                PurchaseManager.shared.recordExportUse()
                 exportProgress = 1.0
                 startStatusDismissTimer()
             }
@@ -2562,56 +2484,17 @@ struct SettingsTabView: View {
     /// profile-management row while remaining optional at the call site.
     var profileCoordinator: ExportProfileCoordinator?
     @EnvironmentObject private var sharedSetupCoordinator: SharedSetupCoordinator
-        @EnvironmentObject private var configurationProtection: ConfigurationProtectionManager
+    @EnvironmentObject private var configurationProtection: ConfigurationProtectionManager
     @Environment(\.locale) private var locale
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @Binding var showFolderPicker: Bool
     @Binding var showExportProfiles: Bool
     @Binding var showClinicianReport: Bool
     @State private var showMailCompose = false
-    @State private var showPaywall = false
     @State private var showExternalIntegrations = false
     private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
     private let privacyPolicyURL = URL(string: "https://healthmd.app/privacy-policy.html")!
     @State private var debugResult: String = ""
     @State private var showDebugAlert = false
-    @State private var isRunningDebug = false
-
-    private var unlockSubtitle: String {
-        "Individual and Family Lifetime options"
-    }
-
-    private var purchaseSettingsIcon: String {
-        if purchaseManager.isFamilyUnlocked {
-            return "person.3.fill"
-        }
-        return purchaseManager.isUnlocked ? "checkmark.seal.fill" : "lock.fill"
-    }
-
-    private var purchaseSettingsTitle: String {
-        purchaseManager.isUnlocked ? "Purchases & Family" : "Unlock Full Access"
-    }
-
-    private var purchaseSettingsSubtitle: String {
-        if purchaseManager.isFamilyUnlocked {
-            return "Family Lifetime active"
-        }
-        if purchaseManager.canBuyFamilyUpgrade {
-            return "Full access active — family upgrade available"
-        }
-        if purchaseManager.isUnlocked {
-            return "Full access active"
-        }
-        return unlockSubtitle
-    }
-
-    private var purchaseStatusLabel: String {
-        purchaseManager.isUnlocked ? "Active" : "Limited"
-    }
-
-    private var purchaseStatusTone: SettingsStatusTone {
-        purchaseManager.isUnlocked ? .success : .warning
-    }
 
     private var vaultStatusLabel: String {
         vaultManager.vaultAvailabilityText
@@ -2671,11 +2554,6 @@ struct SettingsTabView: View {
         .sheet(isPresented: $showMailCompose) {
             MailComposeView()
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .settings)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
         .sheet(isPresented: $showExternalIntegrations) {
             ExternalIntegrationsView(manager: externalIntegrationManager)
                 .presentationDetents([.large])
@@ -2683,7 +2561,7 @@ struct SettingsTabView: View {
         }
         .geistDialog(
             isPresented: $showDebugAlert,
-            title: Text("Receipt Verification"),
+            title: Text("Developer Tools"),
             message: Text(debugResult),
             actions: [.action("Done", role: .secondary)]
         )
@@ -2692,14 +2570,13 @@ struct SettingsTabView: View {
     private var settingsHeader: some View {
         HealthMdPageHeader(
             title: "Settings",
-            subtitle: "Manage access, storage, and support for Health.md."
+            subtitle: "Manage storage and support for Health.md."
         ) {
             HStack(spacing: Spacing.sm) {
-                SettingsStatusPill(text: purchaseManager.isUnlocked ? "Full Access" : "Free Plan", tone: purchaseStatusTone)
                 SettingsStatusPill(text: vaultManager.vaultAvailabilityText, tone: vaultManager.vaultURL == nil ? .warning : .success)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Purchase status: \(purchaseManager.isUnlocked ? "full access" : "free plan"). Vault status: \(vaultStatusLabel.lowercased()).")
+            .accessibilityLabel("Vault status: \(vaultStatusLabel.lowercased()).")
         }
     }
 
@@ -2738,21 +2615,8 @@ struct SettingsTabView: View {
     private var accountAndStorageSection: some View {
         SettingsSectionCard(
             title: "Account & Storage",
-            subtitle: "Choose where exports go and manage your access."
+            subtitle: "Choose where exports go."
         ) {
-            SettingsRow(
-                icon: purchaseSettingsIcon,
-                title: purchaseSettingsTitle,
-                subtitle: purchaseSettingsSubtitle,
-                status: purchaseStatusLabel,
-                statusTone: purchaseStatusTone,
-                isActive: purchaseManager.isUnlocked,
-                accessibilityHint: "Double tap to manage purchases and Family Sharing",
-                action: { showPaywall = true }
-            )
-
-            SettingsRowDivider()
-
             SettingsRow(
                 icon: "folder.fill",
                 title: "Obsidian Vault",
@@ -2809,12 +2673,12 @@ struct SettingsTabView: View {
     private var privacyAndAnalyticsSection: some View {
         SettingsSectionCard(
             title: "Privacy & Analytics",
-            subtitle: "Health.md collects limited product events using a random app-install identifier for setup, export-shape, and purchase-flow analytics."
+            subtitle: "Product analytics are disabled in this personal build."
         ) {
             SettingsRow(
                 icon: "hand.raised.fill",
                 title: "Privacy Policy",
-                subtitle: "Analytics never includes health values, metric names, health dates, exported files, paths, peer names, or credentials. It is not used for advertising or cross-app tracking.",
+                subtitle: "Setup, export, and purchase events are not sent to the upstream analytics service.",
                 isActive: true,
                 accessibilityHint: "Double tap to open the Health.md privacy policy",
                 action: { UIApplication.shared.open(privacyPolicyURL) }
@@ -2892,17 +2756,6 @@ struct SettingsTabView: View {
                 subtitle: "Debug actions available in development builds."
             ) {
                 SettingsRow(
-                    icon: "checkmark.shield.fill",
-                    title: isRunningDebug ? "Running…" : "Verify Receipt",
-                    subtitle: "Test worker ↔ Apple end-to-end",
-                    isActive: true,
-                    accessibilityHint: "Double tap to verify the purchase receipt",
-                    action: runReceiptVerification
-                )
-
-                SettingsRowDivider()
-
-                SettingsRow(
                     icon: "arrow.counterclockwise",
                     title: "Replay Onboarding",
                     subtitle: "Show onboarding flow again",
@@ -2910,19 +2763,6 @@ struct SettingsTabView: View {
                     accessibilityHint: "Double tap to replay onboarding",
                     action: replayOnboarding
                 )
-            }
-        }
-    }
-
-    private func runReceiptVerification() {
-        guard !isRunningDebug else { return }
-        isRunningDebug = true
-        Task {
-            let result = await PurchaseManager.shared.debugVerifyReceipt()
-            await MainActor.run {
-                debugResult = result
-                isRunningDebug = false
-                showDebugAlert = true
             }
         }
     }

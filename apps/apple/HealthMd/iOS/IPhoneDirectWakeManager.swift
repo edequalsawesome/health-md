@@ -37,7 +37,7 @@ final class IPhoneDirectWakeManager: ObservableObject, IPhoneDirectWakeManaging 
 
     private nonisolated(unsafe) let defaults: UserDefaults
     private let keychain: any DirectWakeCredentialStoring
-    private let worker: any DirectWakeWorkerRegistering
+    private let worker: (any DirectWakeWorkerRegistering)?
     private let pushRegistration: PushRegistrationManager
     private let requestNotificationAuthorization: @MainActor () async -> Bool
     private let registerForPushNotifications: @MainActor () async -> Void
@@ -54,7 +54,7 @@ final class IPhoneDirectWakeManager: ObservableObject, IPhoneDirectWakeManaging 
         self.defaults = defaults
         self.keychain = keychain
         self.pushRegistration = push
-        self.worker = worker ?? DirectWakeWorkerClient(pushRegistration: push)
+        self.worker = worker
         self.requestNotificationAuthorization = requestNotificationAuthorization ?? {
             let center = UNUserNotificationCenter.current()
             return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
@@ -62,18 +62,18 @@ final class IPhoneDirectWakeManager: ObservableObject, IPhoneDirectWakeManaging 
         self.registerForPushNotifications = registerForPushNotifications ?? {
             await push.registerForRemoteNotificationsIfNeeded()
         }
-        if defaults.bool(forKey: Self.enabledKey), keychain.load() != nil {
+        if worker != nil, defaults.bool(forKey: Self.enabledKey), keychain.load() != nil {
             state = .enrolled
         }
     }
 
-    var isEnrolled: Bool { keychain.load() != nil }
+    var isEnrolled: Bool { worker != nil && keychain.load() != nil }
 
     /// The enrollment to forward on the next direct connection, or `nil` to stay wait-only.
     /// Reads only thread-safe Keychain and defaults state so the direct service can call it
     /// from its connection task.
     nonisolated func currentEnrollment() -> DirectWakeEnrollment? {
-        guard defaults.bool(forKey: Self.enabledKey) else { return nil }
+        guard worker != nil, defaults.bool(forKey: Self.enabledKey) else { return nil }
         guard let credential = keychain.load() else { return nil }
         let enrollment = DirectWakeEnrollment(
             wakeID: credential.wakeID,
@@ -84,11 +84,15 @@ final class IPhoneDirectWakeManager: ObservableObject, IPhoneDirectWakeManaging 
 
     /// Whether the direct hello should advertise wake support at all.
     nonisolated var advertisesWake: Bool {
-        defaults.bool(forKey: Self.enabledKey) && keychain.load() != nil
+        worker != nil && defaults.bool(forKey: Self.enabledKey) && keychain.load() != nil
     }
 
     func enable() async {
         guard state != .enrolling else { return }
+        guard let worker else {
+            state = .unavailable(reason: "Wake is unavailable in this personal build.")
+            return
+        }
         state = .enrolling
 
         // The tap is the consent surface: without notification authorization there is no
@@ -121,7 +125,7 @@ final class IPhoneDirectWakeManager: ObservableObject, IPhoneDirectWakeManaging 
     }
 
     func disable() async {
-        if let credential = keychain.load() {
+        if let worker, let credential = keychain.load() {
             try? await worker.unregister(wakeID: credential.wakeID)
         }
         keychain.clear()
@@ -213,12 +217,12 @@ protocol DirectWakeWorkerRegistering: Sendable {
 /// ([RFC-0005 worker spec](https://healthmd.dev)). No health data, dates, metric identity, or
 /// request contents ever appear in a request.
 struct DirectWakeWorkerClient: DirectWakeWorkerRegistering {
-    private let baseURL: URL
+    private let baseURL: URL?
     private let pushRegistration: PushRegistrationManager
     private let session: URLSession
 
     init(
-        baseURL: URL = URL(string: "https://healthmd-wake.costream.workers.dev")!,
+        baseURL: URL? = nil,
         pushRegistration: PushRegistrationManager,
         session: URLSession = .shared
     ) {
@@ -262,6 +266,7 @@ struct DirectWakeWorkerClient: DirectWakeWorkerRegistering {
     }
 
     private func post<B: Encodable>(path: String, body: B, method: String = "POST") async throws -> Data {
+        guard let baseURL else { throw DirectWakeWorkerError.unexpectedStatus }
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

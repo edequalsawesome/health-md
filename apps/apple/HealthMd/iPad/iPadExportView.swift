@@ -22,10 +22,9 @@ struct iPadExportView: View {
     let canExport: Bool
     var onCancelExport: (() -> Void)?
     /// Called when the user taps "Export Now". The parent decides whether to export
-    /// immediately or show the paywall.
+    /// after checking Health access and destination readiness.
     var onExportTapped: (() -> Void)?
 
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @State private var showHealthPermissionsGuide = false
     @State private var showPreviewRequirementsPrompt = false
     @State private var showMetricSelection = false
@@ -54,17 +53,18 @@ struct iPadExportView: View {
                 handleExportButtonTapped()
             } label: {
                 Label(
-                    purchaseManager.canExport ? "Export Data" : "Unlock to Export",
-                    systemImage: purchaseManager.canExport ? "arrow.up.doc.fill" : "lock.fill"
+                    "Export Data",
+                    systemImage: "arrow.up.doc.fill"
                 )
                 .font(Typography.bodyEmphasis())
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .disabled(!canExport || isExporting)
             .tint(Color.accent)
             .accessibilityIdentifier(AccessibilityID.Export.exportButton)
-            .accessibilityLabel(purchaseManager.canExport ? "Export Health Data" : "Unlock to export")
-            .accessibilityHint(purchaseManager.canExport ? "Exports health data to the selected folder" : "Opens the unlock screen")
+            .accessibilityLabel("Export Health Data")
+            .accessibilityHint("Exports health data to the selected folder")
         }
     }
 

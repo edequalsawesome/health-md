@@ -378,6 +378,7 @@ struct SyncSettingsView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.bgPrimary)
                             .disabled(!canAttemptManualIPConnection)
 
                             if syncService.activeTransport == .manualIP {
@@ -473,6 +474,7 @@ struct SyncSettingsView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Color.bgPrimary)
                         .disabled(directCLIService.isConnecting)
                         .accessibilityIdentifier(AccessibilityID.Sync.directCLIScanButton)
                         .accessibilityHint("Opens the in-app camera scanner and pairs as soon as a valid QR is recognized")
@@ -505,6 +507,7 @@ struct SyncSettingsView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.bgPrimary)
                         }
 
                         Button("Cancel", role: .cancel) {
@@ -580,6 +583,7 @@ struct SyncSettingsView: View {
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.borderedProminent)
+                            .foregroundStyle(Color.bgPrimary)
                             .disabled(!canConnectDirectCLI)
                         } else {
                             Label(

@@ -5,97 +5,96 @@ import UIKit
 import AppKit
 #endif
 
-// MARK: - Geist Design Tokens
-// Tokens are sourced from DESIGN.md and design.dark.md. iOS and macOS share the
-// same Geist vocabulary so the app presents one visual system across platforms.
+// MARK: - Catppuccin Design Tokens
+// iOS and macOS share adaptive Latte and Mocha values.
 
 extension Color {
     #if os(iOS)
     // Backgrounds
-    static let bgPrimary = adaptiveColor(light: "FFFFFF", dark: "000000")
-    static let bgSecondary = adaptiveColor(light: "FAFAFA", dark: "000000")
-    static let bgTertiary = adaptiveColor(light: "FFFFFF", dark: "1A1A1A")
+    static let bgPrimary = adaptiveColor(light: "EFF1F5", dark: "1E1E2E")
+    static let bgSecondary = adaptiveColor(light: "E6E9EF", dark: "181825")
+    static let bgTertiary = adaptiveColor(light: "E6E9EF", dark: "313244")
 
     // Geist gray scale
-    static let geistGray100 = adaptiveColor(light: "F2F2F2", dark: "1A1A1A")
-    static let geistGray200 = adaptiveColor(light: "EBEBEB", dark: "1F1F1F")
-    static let geistGray300 = adaptiveColor(light: "E6E6E6", dark: "292929")
-    static let geistGray400 = adaptiveColor(light: "EAEAEA", dark: "2E2E2E")
-    static let geistGray500 = adaptiveColor(light: "C9C9C9", dark: "454545")
-    static let geistGray600 = adaptiveColor(light: "A8A8A8", dark: "878787")
-    static let geistGray700 = adaptiveColor(light: "8F8F8F", dark: "8F8F8F")
-    static let geistGray800 = adaptiveColor(light: "7D7D7D", dark: "7D7D7D")
-    static let geistGray900 = adaptiveColor(light: "4D4D4D", dark: "A0A0A0")
-    static let geistGray1000 = adaptiveColor(light: "171717", dark: "EDEDED")
+    static let geistGray100 = adaptiveColor(light: "DCE0E8", dark: "313244")
+    static let geistGray200 = adaptiveColor(light: "CCD0DA", dark: "45475A")
+    static let geistGray300 = adaptiveColor(light: "BCC0CC", dark: "585B70")
+    static let geistGray400 = adaptiveColor(light: "ACB0BE", dark: "6C7086")
+    static let geistGray500 = adaptiveColor(light: "9CA0B0", dark: "7F849C")
+    static let geistGray600 = adaptiveColor(light: "8C8FA1", dark: "9399B2")
+    static let geistGray700 = adaptiveColor(light: "7C7F93", dark: "A6ADC8")
+    static let geistGray800 = adaptiveColor(light: "6C6F85", dark: "BAC2DE")
+    static let geistGray900 = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
+    static let geistGray1000 = adaptiveColor(light: "4C4F69", dark: "CDD6F4")
 
     // Borders
-    static let borderSubtle = adaptiveColor(light: "EAEAEA", dark: "2E2E2E")
-    static let borderDefault = adaptiveColor(light: "C9C9C9", dark: "454545")
-    static let borderStrong = adaptiveColor(light: "A8A8A8", dark: "878787")
+    static let borderSubtle = adaptiveColor(light: "ACB0BE", dark: "6C7086")
+    static let borderDefault = adaptiveColor(light: "9CA0B0", dark: "7F849C")
+    static let borderStrong = adaptiveColor(light: "8C8FA1", dark: "9399B2")
 
     // Text hierarchy
-    static let textPrimary = adaptiveColor(light: "171717", dark: "EDEDED")
-    static let textSecondary = adaptiveColor(light: "4D4D4D", dark: "A0A0A0")
-    static let textMuted = adaptiveColor(light: "8F8F8F", dark: "8F8F8F")
+    static let textPrimary = adaptiveColor(light: "4C4F69", dark: "CDD6F4")
+    static let textSecondary = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
+    static let textMuted = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
 
-    // Accent and semantic states
-    static let accent = adaptiveColor(light: "8A66AA", dark: "A37DBD")
-    static let accentHover = adaptiveColor(light: "7D50A3", dark: "BFA4D4")
-    static let accentSubtle = adaptiveColor(light: "F8F3FB", dark: "1E1439")
-    static let success = adaptiveColor(light: "28A948", dark: "00AC3A")
-    static let error = adaptiveColor(light: "EA001D", dark: "E2162A")
-    static let warning = adaptiveColor(light: "AA4D00", dark: "FF9300")
+    // Latte mauve and semantic shades are darkened for readable small text on tinted controls.
+    static let accent = adaptiveColor(light: "6C20C4", dark: "CBA6F7")
+    static let accentHover = adaptiveColor(light: "7829D7", dark: "DAC0FA")
+    static let accentSubtle = adaptiveColor(light: "148839EF", dark: "26CBA6F7")
+    static let success = adaptiveColor(light: "146625", dark: "A6E3A1")
+    static let error = adaptiveColor(light: "AE0B2D", dark: "F38BA8")
+    static let warning = adaptiveColor(light: "805300", dark: "F9E2AF")
 
     // Component surfaces
-    static let controlBackground = adaptiveColor(light: "FFFFFF", dark: "000000")
-    static let controlPressed = adaptiveColor(light: "F2F2F2", dark: "1A1A1A")
-    static let selectedBackground = adaptiveColor(light: "F8F3FB", dark: "1E1439")
+    static let controlBackground = adaptiveColor(light: "EFF1F5", dark: "1E1E2E")
+    static let controlPressed = adaptiveColor(light: "DCE0E8", dark: "313244")
+    static let selectedBackground = adaptiveColor(light: "148839EF", dark: "26CBA6F7")
 
     // Overlay scrim for Geist dialogs (light: gray-alpha-700)
-    static let dialogScrim = adaptiveColor(light: "00000070", dark: "000000B3")
+    static let dialogScrim = adaptiveColor(light: "70000000", dark: "B3000000")
     #elseif os(macOS)
     // Backgrounds
-    static let bgPrimary = adaptiveColor(light: "FFFFFF", dark: "000000")
-    static let bgSecondary = adaptiveColor(light: "FAFAFA", dark: "000000")
-    static let bgTertiary = adaptiveColor(light: "FFFFFF", dark: "1A1A1A")
+    static let bgPrimary = adaptiveColor(light: "EFF1F5", dark: "1E1E2E")
+    static let bgSecondary = adaptiveColor(light: "E6E9EF", dark: "181825")
+    static let bgTertiary = adaptiveColor(light: "E6E9EF", dark: "313244")
 
     // Geist gray scale
-    static let geistGray100 = adaptiveColor(light: "F2F2F2", dark: "1A1A1A")
-    static let geistGray200 = adaptiveColor(light: "EBEBEB", dark: "1F1F1F")
-    static let geistGray300 = adaptiveColor(light: "E6E6E6", dark: "292929")
-    static let geistGray400 = adaptiveColor(light: "EAEAEA", dark: "2E2E2E")
-    static let geistGray500 = adaptiveColor(light: "C9C9C9", dark: "454545")
-    static let geistGray600 = adaptiveColor(light: "A8A8A8", dark: "878787")
-    static let geistGray700 = adaptiveColor(light: "8F8F8F", dark: "8F8F8F")
-    static let geistGray800 = adaptiveColor(light: "7D7D7D", dark: "7D7D7D")
-    static let geistGray900 = adaptiveColor(light: "4D4D4D", dark: "A0A0A0")
-    static let geistGray1000 = adaptiveColor(light: "171717", dark: "EDEDED")
+    static let geistGray100 = adaptiveColor(light: "DCE0E8", dark: "313244")
+    static let geistGray200 = adaptiveColor(light: "CCD0DA", dark: "45475A")
+    static let geistGray300 = adaptiveColor(light: "BCC0CC", dark: "585B70")
+    static let geistGray400 = adaptiveColor(light: "ACB0BE", dark: "6C7086")
+    static let geistGray500 = adaptiveColor(light: "9CA0B0", dark: "7F849C")
+    static let geistGray600 = adaptiveColor(light: "8C8FA1", dark: "9399B2")
+    static let geistGray700 = adaptiveColor(light: "7C7F93", dark: "A6ADC8")
+    static let geistGray800 = adaptiveColor(light: "6C6F85", dark: "BAC2DE")
+    static let geistGray900 = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
+    static let geistGray1000 = adaptiveColor(light: "4C4F69", dark: "CDD6F4")
 
     // Borders
-    static let borderSubtle = adaptiveColor(light: "EAEAEA", dark: "2E2E2E")
-    static let borderDefault = adaptiveColor(light: "C9C9C9", dark: "454545")
-    static let borderStrong = adaptiveColor(light: "A8A8A8", dark: "878787")
+    static let borderSubtle = adaptiveColor(light: "ACB0BE", dark: "6C7086")
+    static let borderDefault = adaptiveColor(light: "9CA0B0", dark: "7F849C")
+    static let borderStrong = adaptiveColor(light: "8C8FA1", dark: "9399B2")
 
     // Text hierarchy
-    static let textPrimary = adaptiveColor(light: "171717", dark: "EDEDED")
-    static let textSecondary = adaptiveColor(light: "4D4D4D", dark: "A0A0A0")
-    static let textMuted = adaptiveColor(light: "8F8F8F", dark: "8F8F8F")
+    static let textPrimary = adaptiveColor(light: "4C4F69", dark: "CDD6F4")
+    static let textSecondary = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
+    static let textMuted = adaptiveColor(light: "5C5F77", dark: "BAC2DE")
 
-    // Accent and semantic states
-    static let accent = adaptiveColor(light: "8A66AA", dark: "A37DBD")
-    static let accentHover = adaptiveColor(light: "7D50A3", dark: "BFA4D4")
-    static let accentSubtle = adaptiveColor(light: "F8F3FB", dark: "1E1439")
-    static let success = adaptiveColor(light: "28A948", dark: "00AC3A")
-    static let error = adaptiveColor(light: "EA001D", dark: "E2162A")
-    static let warning = adaptiveColor(light: "AA4D00", dark: "FF9300")
+    // Latte mauve and semantic shades are darkened for readable small text on tinted controls.
+    static let accent = adaptiveColor(light: "6C20C4", dark: "CBA6F7")
+    static let accentHover = adaptiveColor(light: "7829D7", dark: "DAC0FA")
+    static let accentSubtle = adaptiveColor(light: "148839EF", dark: "26CBA6F7")
+    static let success = adaptiveColor(light: "146625", dark: "A6E3A1")
+    static let error = adaptiveColor(light: "AE0B2D", dark: "F38BA8")
+    static let warning = adaptiveColor(light: "805300", dark: "F9E2AF")
 
     // Component surfaces
-    static let controlBackground = adaptiveColor(light: "FFFFFF", dark: "000000")
-    static let controlPressed = adaptiveColor(light: "F2F2F2", dark: "1A1A1A")
-    static let selectedBackground = adaptiveColor(light: "F8F3FB", dark: "1E1439")
+    static let controlBackground = adaptiveColor(light: "EFF1F5", dark: "1E1E2E")
+    static let controlPressed = adaptiveColor(light: "DCE0E8", dark: "313244")
+    static let selectedBackground = adaptiveColor(light: "148839EF", dark: "26CBA6F7")
 
     // Overlay scrim for Geist dialogs (light: gray-alpha-700)
-    static let dialogScrim = adaptiveColor(light: "00000070", dark: "000000B3")
+    static let dialogScrim = adaptiveColor(light: "70000000", dark: "B3000000")
     #endif
 
     private static func adaptiveColor(light: String, dark: String) -> Color {

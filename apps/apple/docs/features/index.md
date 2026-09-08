@@ -1,5 +1,7 @@
 # Health.md iOS Feature Documentation Index
 
+For this personal fork, [personal build differences](../personal-build.md) take precedence over inherited feature drafts: purchases and quotas are removed, and hosted analytics and notification workers are disabled by default. Older draft references to those services describe upstream behavior.
+
 This directory is the canonical inventory for documenting Health.md end-to-end. Each feature should eventually have:
 
 1. a user-facing docs page for the docs site, and
@@ -21,7 +23,7 @@ All feature pages in the inventory below now have first-pass drafts. The next ed
 
 | Area | Feature | User promise | Docs status | Video priority | Primary source |
 |---|---|---|---|---|---|
-| Setup | [Onboarding](./onboarding.md) | First-run path for permissions, sample export preview, Obsidian plugin visualization, optional folder setup, unlock/free exports, and readiness. | Drafted | High | `HealthMd/iOS/Views/OnboardingView.swift` |
+| Setup | [Onboarding](./onboarding.md) | First-run path for permissions, sample export preview, Obsidian plugin visualization, optional folder setup, and readiness. | Drafted | High | `HealthMd/iOS/Views/OnboardingView.swift` |
 | Setup | [HealthKit permissions](./healthkit-permissions.md) | Connect Health.md to Apple Health and choose readable data types. | Drafted | High | `HealthKitManager`, `OnboardingView` |
 | Setup | [Vault/folder selection](./vault-folder-selection.md) | Pick an Obsidian vault, iCloud Drive folder, or Files location for exports. | Drafted | High | `VaultManager`, `FolderPicker` |
 | Export | [Manual date-range export](./manual-export.md) | Export one day or a range of days on demand. | Drafted | High | `ExportTabView`, `ExportOrchestrator` |
@@ -67,7 +69,7 @@ All feature pages in the inventory below now have first-pass drafts. The next ed
 | Reliability | [Export history and retry](./export-history-retry.md) | Review recent export results and retry failed dates. | Drafted | Medium | `ExportHistory.swift`, `ScheduleSettingsView.swift` |
 | Mac destination | [iPhone → Mac destination](./mac-sync.md) | Write iPhone-prepared v8 exports to Mac through encrypted, bounded, checksum-validated transfer. | Drafted | High | `SyncService.swift`, `ConnectedTransfer.swift` |
 | Community | [Discord and feedback](./community-feedback.md) | Join the app community, send feedback, or open GitHub issues. | Drafted | Low | `SettingsTabView`, `FeedbackHelper.swift` |
-| Purchase | [Full Access unlock](./full-access-unlock.md) | Explain the free export quota, subscriptions, lifetime plans, and restore behavior. | Drafted | Medium | `PurchaseManager.swift`, `PaywallView.swift` |
+| Access | [Unrestricted personal exports](./full-access-unlock.md) | Export without purchase or quota restrictions in this personal build. | Current | Low | `PurchaseManager.swift` |
 | Privacy | [Local-first privacy model](./privacy-local-first.md) | Explain that Health.md does not store user health data and document every user-directed destination. | Drafted | High | `README.md`, `PushRegistrationManager.swift` |
 
 ## Suggested video series order

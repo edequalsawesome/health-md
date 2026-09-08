@@ -161,7 +161,6 @@ enum UITestLaunchHelper {
         }
         if let analyticsTransport {
             app.launchEnvironment["UITEST_ANALYTICS_TRANSPORT"] = analyticsTransport
-            app.launchEnvironment["PRICING_ANALYTICS_ENABLED"] = "1"
         }
         if let remoteConfig {
             app.launchEnvironment["UITEST_REMOTE_CONFIG"] = remoteConfig

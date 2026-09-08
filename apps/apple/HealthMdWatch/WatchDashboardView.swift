@@ -175,6 +175,7 @@ struct WatchDashboardView: View {
                         Label(viewModel.authorizationButtonTitle, systemImage: "heart.text.square")
                     }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color(red: 30.0 / 255, green: 30.0 / 255, blue: 46.0 / 255))
                     .disabled(viewModel.isAuthorizationButtonDisabled)
 
                     Button {

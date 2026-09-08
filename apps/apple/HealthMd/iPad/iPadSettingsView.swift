@@ -14,10 +14,8 @@ struct iPadSettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var metricProgressWidth: CGFloat = 100
     @State private var showMailCompose = false
-    @State private var showPaywall = false
     @State private var debugResult = ""
     @State private var showDebugAlert = false
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
     private let privacyPolicyURL = URL(string: "https://healthmd.app/privacy-policy.html")!
     private var usesVerticalControlRows: Bool { dynamicTypeSize.isAccessibilitySize }
@@ -28,33 +26,6 @@ struct iPadSettingsView: View {
         #else
         return false
         #endif
-    }
-
-    private var purchaseStatusTitle: String {
-        if purchaseManager.isFamilyUnlocked {
-            return "Family Lifetime active"
-        }
-        if purchaseManager.isUnlocked {
-            return "Full access active"
-        }
-        return "Unlock Full Access"
-    }
-
-    private var purchaseStatusDetail: String {
-        if purchaseManager.isFamilyUnlocked {
-            return "Family Sharing enabled"
-        }
-        if purchaseManager.canBuyFamilyUpgrade {
-            return "Family upgrade available"
-        }
-        if purchaseManager.isUnlocked {
-            return "Full access active"
-        }
-        if let individualPrice = purchaseManager.product(for: .individual)?.displayPrice,
-           let familyPrice = purchaseManager.product(for: .family)?.displayPrice {
-            return "Lifetime: Individual \(individualPrice) or Family \(familyPrice)"
-        }
-        return "Individual and Family lifetime options"
     }
 
     var body: some View {
@@ -124,57 +95,18 @@ struct iPadSettingsView: View {
                 }
                 .padding(Spacing.s4)
                 .iPadLiquidGlass()
-
-                // MARK: Purchases
-                VStack(alignment: .leading, spacing: Spacing.s3) {
-                    iPadBrandLabel("Purchases")
-
-                    Button {
-                        showPaywall = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: purchaseManager.isFamilyUnlocked ? "person.3.fill" : (purchaseManager.isUnlocked ? "checkmark.seal.fill" : "lock.fill"))
-                                .foregroundStyle(purchaseManager.isUnlocked ? Color.accent : Color.textMuted)
-                                .frame(width: 20)
-                                .accessibilityHidden(true)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(purchaseStatusTitle)
-                                    .font(Typography.bodyEmphasis())
-                                    .foregroundStyle(Color.textPrimary)
-                                Text(purchaseStatusDetail)
-                                    .font(Typography.caption())
-                                    .foregroundStyle(Color.textMuted)
-                            }
-
-                            Spacer()
-
-                            Image(systemName: "chevron.right")
-                                .font(Typography.caption())
-                                .foregroundStyle(Color.textMuted)
-                                .accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Purchases and Family Sharing")
-                    .accessibilityValue("\(purchaseStatusTitle), \(purchaseStatusDetail)")
-                }
-                .padding(Spacing.s4)
-                .iPadLiquidGlass()
-
                 // Configuration now lives on the Export page so iPad matches the iOS workflow.
 
                 // MARK: Privacy & Analytics
                 VStack(alignment: .leading, spacing: Spacing.s3) {
                     iPadBrandLabel("Privacy & Analytics")
 
-                    Text("Health.md collects limited product events using a random app-install identifier for setup, export-shape, and purchase-flow analytics.")
+                    Text("Product analytics are disabled in this personal build.")
                         .font(Typography.bodyEmphasis())
                         .foregroundStyle(Color.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Analytics never includes health values, metric names, health dates, exported files, paths, peer names, or credentials. It is not used for advertising or cross-app tracking.")
+                    Text("Setup, export, and purchase events are not sent to the upstream analytics service.")
                         .font(Typography.caption())
                         .foregroundStyle(Color.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -303,11 +235,6 @@ struct iPadSettingsView: View {
         .iPadHiddenSystemNavigationTitle()
         .sheet(isPresented: $showMailCompose) {
             MailComposeView()
-        }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView(context: .settings)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .geistDialog(
             isPresented: $showDebugAlert,

@@ -76,6 +76,23 @@ final class IPhoneDirectWakeManagerTests: XCTestCase {
     }
 
     @MainActor
+    func testDefaultWorkerDoesNotAdvertiseStaleEnrollment() async {
+        let defaults = UserDefaults(suiteName: "wake-manager-personal-default-test")!
+        defaults.removePersistentDomain(forName: "wake-manager-personal-default-test")
+        defaults.set(true, forKey: IPhoneDirectWakeManager.enabledKey)
+        let keychain = MemoryKeychain()
+        keychain.save(DirectWakeCredential(wakeID: "stale", wakeKey: Data(repeating: 1, count: 32)))
+
+        let manager = IPhoneDirectWakeManager(defaults: defaults, keychain: keychain)
+
+        XCTAssertFalse(manager.isEnrolled)
+        XCTAssertFalse(manager.advertisesWake)
+        XCTAssertNil(manager.currentEnrollment())
+        await manager.enable()
+        guard case .unavailable = manager.state else { return XCTFail("expected unavailable") }
+    }
+
+    @MainActor
     func testEnableWithoutWorkerStaysHonestlyUnavailableAndForwardsNothing() async {
         let defaults = UserDefaults(suiteName: "wake-manager-unavailable-test")!
         defaults.removePersistentDomain(forName: "wake-manager-unavailable-test")

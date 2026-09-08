@@ -298,7 +298,7 @@ struct ProfileScheduleEditorSheet: View {
                 } header: {
                     Text("Scope")
                 } footer: {
-                    Text("Each run exports the profile's metrics and formats to its own destination. A run consumes one of the 10 free export actions unless you have Full Access.")
+                    Text("Each run exports the profile's metrics and formats to its own destination.")
                 }
             }
             .navigationTitle(profile.name)

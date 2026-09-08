@@ -133,25 +133,16 @@ jobs:
         run: git config --global init.defaultBranch main
 
       - name: Verify build-number format
-        # Guard against the v1.8.0/1.8.1 regression. Two checks:
-        #  (a) CURRENT_PROJECT_VERSION in pbxproj must be a 12-digit YYYYMMDDHHMM
-        #      timestamp.
-        #  (b) Info.plist CFBundleVersion must be the $(CURRENT_PROJECT_VERSION)
-        #      macro, not a hardcoded literal — otherwise the literal silently
-        #      overrides any pbxproj bump (root cause of the v1.8.0/v1.8.1
-        #      shipped builds).
+        # Personal builds use positive integer build numbers selected through ASC.
+        # Keep plist version macros so literals cannot silently override project bumps.
         run: |
           set -e
           bad=$(awk '/CURRENT_PROJECT_VERSION =/ { gsub(/[ \t;]/, "", $3); print $3 }' \
-                  HealthMd.xcodeproj/project.pbxproj | sort -u | grep -vE '^[0-9]{12}$' || true)
+                  HealthMd.xcodeproj/project.pbxproj | sort -u | grep -vE '^[1-9][0-9]*$' || true)
           if [ -n "$bad" ]; then
-            echo "::error::CURRENT_PROJECT_VERSION must be a 12-digit YYYYMMDDHHMM timestamp."
+            echo "::error::CURRENT_PROJECT_VERSION must be a positive integer."
             echo "Offending values:"
             echo "$bad"
-            echo
-            echo "Why: a small integer (e.g. \"1\", \"2\") would be numerically less than the"
-            echo "freemium build threshold and silently auto-unlock the paywall for all new"
-            echo "installs (the v1.8.0/1.8.1 bug)."
             exit 1
           fi
 
@@ -458,7 +449,7 @@ jobs:
             -only-testing:HealthMdUITests/ExportJourneyUITests/testDateRangePresets_visibleAndCustomPickersHiddenByDefault \
             -only-testing:HealthMdUITests/ExportJourneyUITests/testDateRangePresets_customRevealsStartAndEndPickers \
             -only-testing:HealthMdUITests/OnboardingJourneyUITests/testReleaseNotesStillAppearForReturningUsers \
-            -only-testing:HealthMdUITests/PaywallJourneyUITests/testPaywallShown_whenQuotaExhausted \
+            -only-testing:HealthMdUITests/ExportJourneyUITests/testExhaustedQuotaStillCompletesExport \
             -only-testing:HealthMdUITests/ScheduleSyncJourneyUITests/testSyncView_showsDisconnectedState \
             -only-testing:HealthMdUITests/ConfigurationProtectionJourneyUITests/testProtectedProfileManagementBlocksCreationAndRoutesToSetting \
             -only-testing:HealthMdUITests/ConfigurationProtectionJourneyUITests/testProtectedProfileDetailActionsAreBlocked \

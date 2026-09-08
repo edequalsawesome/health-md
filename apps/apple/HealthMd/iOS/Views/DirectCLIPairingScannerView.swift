@@ -139,6 +139,7 @@ struct DirectCLIPairingScannerView: View {
                     UIApplication.shared.open(settingsURL)
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.bgPrimary)
             case .unavailable:
                 Label("Camera Unavailable", systemImage: "camera.fill")
                     .font(.headline)
@@ -150,6 +151,7 @@ struct DirectCLIPairingScannerView: View {
                     Task { await prepareCamera() }
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color.bgPrimary)
             }
         }
         .foregroundStyle(.primary)

@@ -43,7 +43,6 @@ struct ExportTabView: View {
     let canExport: Bool
     let onExportTapped: () -> Void
 
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @State private var showHealthPermissionsGuide = false
     @State private var showPreviewRequirementsPrompt = false
     @State private var showFilenameEditor = false
@@ -102,6 +101,7 @@ struct ExportTabView: View {
                 .padding(.bottom, Spacing.lg)
             }
             .scrollIndicators(.hidden)
+            .background(Color.bgPrimary)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !isExporting {
                     floatingExportBar
@@ -1012,17 +1012,6 @@ struct ExportTabView: View {
 
     private var floatingExportBar: some View {
         VStack(spacing: Spacing.s2) {
-            if !purchaseManager.isUnlocked && canExport {
-                let remaining = purchaseManager.freeExportsRemaining
-                Text(remaining == 1
-                     ? "1 free export remaining"
-                     : "\(remaining) free exports remaining")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Color.textMuted)
-                    .accessibilityIdentifier(AccessibilityID.Export.freeExportsLabel)
-                    .accessibilityLabel("\(remaining) free export\(remaining == 1 ? "" : "s") remaining before purchase required")
-            }
-
             Group {
                 if usesAccessibilityLayout {
                     VStack(spacing: Spacing.s2) {

@@ -43,6 +43,27 @@ final class ExportJourneyUITests: XCTestCase {
         )
     }
 
+    func testExhaustedQuotaStillCompletesExport() throws {
+        let app = UITestLaunchHelper.configuredApp(
+            healthAuthorized: true,
+            vaultSelected: true,
+            purchaseUnlocked: false,
+            freeExportsUsed: 10
+        )
+        app.launch()
+
+        let exportButton = app.buttons[UITestLaunchHelper.Export.exportButton]
+        XCTAssertTrue(exportButton.waitForExistence(timeout: 5))
+        exportButton.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)[UITestLaunchHelper.Status.exportStatusBadge]
+                .waitForExistence(timeout: 10),
+            "An exhausted historical quota must still reach the normal export flow."
+        )
+        XCTAssertTrue(app.buttons["View Exported File"].exists)
+        XCTAssertFalse(app.staticTexts[UITestLaunchHelper.Paywall.title].exists)
+    }
+
     func testNoDataExport_showsGuidanceInsteadOfGenericError() throws {
         let app = UITestLaunchHelper.configuredApp(
             healthAuthorized: true,
@@ -490,7 +511,7 @@ final class ExportJourneyUITests: XCTestCase {
         XCTAssertTrue(previewButton.isEnabled, "Preview should remain available for Mac-only export without a local folder")
     }
 
-    func testPaywallShown_forMacTargetWhenQuotaExhausted() throws {
+    func testExhaustedQuotaStillStartsMacExport() throws {
         let app = UITestLaunchHelper.configuredApp(
             healthAuthorized: true,
             vaultSelected: false,
@@ -510,11 +531,14 @@ final class ExportJourneyUITests: XCTestCase {
         XCTAssertTrue(exportButton.isEnabled, "Mac target should satisfy export readiness even without local folder")
         exportButton.tap()
 
-        let paywallTitle = app.staticTexts[UITestLaunchHelper.Paywall.title]
-        XCTAssertTrue(paywallTitle.waitForExistence(timeout: 5), "Paywall should appear before a Mac payload is prepared when quota is exhausted")
+        XCTAssertTrue(
+            app.descendants(matching: .any)[UITestLaunchHelper.Status.exportStatusBadge]
+                .waitForExistence(timeout: 10),
+            "An exhausted historical quota must still start the ready Mac export."
+        )
     }
 
-    func testPaywallShown_forMacTargetWhenQuotaExhaustedWithAnalyticsOffline() throws {
+    func testExhaustedQuotaStillStartsMacExportWithAnalyticsOffline() throws {
         let app = UITestLaunchHelper.configuredApp(
             healthAuthorized: true,
             vaultSelected: false,
@@ -536,8 +560,11 @@ final class ExportJourneyUITests: XCTestCase {
         XCTAssertTrue(exportButton.isEnabled, "Mac target should satisfy export readiness even without local folder")
         exportButton.tap()
 
-        let paywallTitle = app.staticTexts[UITestLaunchHelper.Paywall.title]
-        XCTAssertTrue(paywallTitle.waitForExistence(timeout: 5), "Quota gate should beat Mac payload preparation with analytics offline")
+        XCTAssertTrue(
+            app.descendants(matching: .any)[UITestLaunchHelper.Status.exportStatusBadge]
+                .waitForExistence(timeout: 10),
+            "Offline analytics must not block the ready Mac export."
+        )
     }
 
     // MARK: - Date Range Presets

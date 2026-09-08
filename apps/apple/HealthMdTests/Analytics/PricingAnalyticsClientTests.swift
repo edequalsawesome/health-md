@@ -115,12 +115,12 @@ final class PricingAnalyticsClientTests: XCTestCase {
         try await transport.send(payload)
     }
 
-    func testDefaultTransportUsesDeployedCloudflareEndpointWhenOfflineHookIsAbsent() {
+    func testDefaultTransportIsInertWhenNoEndpointIsConfigured() {
         let transport = PricingAnalyticsTransportFactory.makeDefaultTransport(
             environment: [:],
             defaults: FakeUserDefaults()
         )
-        XCTAssertTrue(transport is CloudflarePricingAnalyticsTransport)
+        XCTAssertFalse(transport is CloudflarePricingAnalyticsTransport)
     }
 
     func testDefaultTransportUsesCloudflareWhenEndpointIsConfigured() {
@@ -132,13 +132,13 @@ final class PricingAnalyticsClientTests: XCTestCase {
         XCTAssertTrue(transport is CloudflarePricingAnalyticsTransport)
     }
 
-    func testDefaultTransportFallsBackToDeployedCloudflareEndpointWhenConfigIsPlaceholder() {
+    func testDefaultTransportIsInertWhenEndpointIsPlaceholder() {
         let transport = PricingAnalyticsTransportFactory.makeDefaultTransport(
             environment: ["PRICING_ANALYTICS_ENDPOINT_URL": "$(PRICING_ANALYTICS_ENDPOINT_URL)"],
             defaults: FakeUserDefaults()
         )
 
-        XCTAssertTrue(transport is CloudflarePricingAnalyticsTransport)
+        XCTAssertFalse(transport is CloudflarePricingAnalyticsTransport)
     }
 
     func testPricingAnalyticsInstallIDIsStableAndPseudonymous() {

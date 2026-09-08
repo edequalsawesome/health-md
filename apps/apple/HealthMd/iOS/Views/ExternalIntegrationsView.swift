@@ -157,6 +157,7 @@ struct ExternalIntegrationsView: View {
                     .padding(.vertical, Spacing.sm)
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .tint(connected ? Color.textMuted : Color.accent)
             .disabled(
                 connecting

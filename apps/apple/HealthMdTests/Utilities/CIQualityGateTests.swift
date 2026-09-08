@@ -449,7 +449,7 @@ final class CIQualityGateTests: XCTestCase {
             "HealthMd/iPad/iPadExportView.swift": [
                 ".accessibilityLabel(\"Stop export\")",
                 ".accessibilityLabel(\"Preview export\")",
-                ".accessibilityLabel(purchaseManager.canExport ? \"Export Health Data\" : \"Unlock to export\")",
+                ".accessibilityLabel(\"Export Health Data\")",
             ],
             "HealthMd/iPad/iPadSettingsView.swift": [
                 ".accessibilityLabel(\"Join our Discord\")",

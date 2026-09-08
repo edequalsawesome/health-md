@@ -72,11 +72,7 @@ nonisolated final class PricingAnalyticsClient: @unchecked Sendable {
     }
 
     private static var isEnabledByDefault: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.environment["PRICING_ANALYTICS_ENABLED"] == "1"
-        #else
-        true
-        #endif
+        false
     }
 
     private static var defaultRetryDelayForCurrentLaunch: UInt64 {

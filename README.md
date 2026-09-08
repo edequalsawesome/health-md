@@ -1,6 +1,6 @@
 # Health.md
 
-Health.md is a local-first health data platform. This repository is the canonical source for the Apple apps, Android app, standalone CLI, notification-only wake service, practice boundary, and website.
+Health.md is a local-first health data platform. This personal fork follows [CodyBontecou/health-md](https://github.com/CodyBontecou/health-md). Its Apple build includes unrestricted local exports and an adaptive Catppuccin theme; see [personal build notes](apps/apple/docs/personal-build.md). The imported monorepo also contains the Android app, standalone CLI, wake service, practice boundary, and website.
 
 ## Agent skills
 

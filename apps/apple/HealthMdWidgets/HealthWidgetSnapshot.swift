@@ -74,7 +74,7 @@ struct HealthWidgetSnapshot: Codable, Hashable, Sendable {
 }
 
 enum HealthWidgetSnapshotStore {
-    private static let suiteName = "group.com.codybontecou.obsidianhealth"
+    private static let suiteName = "group.com.edequalsawesome.healthmd"
     private static let key = "healthMdHomeWidgetSnapshot.v1"
 
     static func load() -> HealthWidgetSnapshot? {

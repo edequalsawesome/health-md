@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.codybontecou.obsidianhealth.watch</string>
+		<string>group.com.edequalsawesome.healthmd.watch</string>
 	</array>
 </dict>
 </plist>

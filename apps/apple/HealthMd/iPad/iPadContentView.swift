@@ -32,9 +32,7 @@ struct iPadContentView: View {
     @State private var errorMessage = ""
     @State private var errorReason: ExportFailureReason?
     @State private var exportTask: Task<Void, Never>?
-    @State private var showPaywall = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
 
     init() {
         let savedDateRange = Self.initialDateRangeSelection()
@@ -169,11 +167,6 @@ struct iPadContentView: View {
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $showPaywall) {
-                PaywallView(context: .export)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
             }
             .geistDialog(
                 isPresented: $showDestinationChangedAlert,
@@ -355,15 +348,6 @@ struct iPadContentView: View {
         )
     }
 
-    private func presentExportPaywall() {
-        PricingAnalyticsClient.shared.trackExportBlockedByQuota(
-            context: .export,
-            targetType: .localFile,
-            quotaState: purchaseManager.analyticsQuotaState
-        )
-        showPaywall = true
-    }
-
     private func trackSuccessfulExport(startDate: Date, endDate: Date) {
         let metadata = PricingAnalyticsExportMetadata(
             targetType: .localFile,
@@ -375,7 +359,7 @@ struct iPadContentView: View {
         )
         PricingAnalyticsClient.shared.trackExportSucceeded(
             metadata: metadata,
-            quotaState: purchaseManager.analyticsQuotaState
+            quotaState: PurchaseManager.shared.analyticsQuotaState
         )
     }
 
@@ -438,11 +422,6 @@ struct iPadContentView: View {
             configurationProtection.performConfigurationChange {
                 showFolderPicker = true
             }
-            return
-        }
-
-        guard purchaseManager.canExport else {
-            presentExportPaywall()
             return
         }
 
@@ -509,7 +488,6 @@ struct iPadContentView: View {
 
             // Count this as one export action against the free quota.
             if result.successCount > 0 {
-                purchaseManager.recordExportUse()
                 trackSuccessfulExport(
                     startDate: normalizedStartDate,
                     endDate: normalizedEndDate

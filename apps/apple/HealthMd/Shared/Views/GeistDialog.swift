@@ -355,7 +355,7 @@ private struct GeistDialogButtonStyle: ButtonStyle {
         case .secondary:
             Color.textPrimary
         case .destructive:
-            Color.white
+            Color.bgPrimary
         }
     }
 

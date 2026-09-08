@@ -1387,6 +1387,7 @@ struct SharedSetupFlowView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.bgPrimary)
                     .frame(maxWidth: .infinity)
                     .disabled(!coordinator.canApplyV2(
                         selectedBundleIDs: orderedV2Selection(in: preview)
@@ -1495,6 +1496,7 @@ struct SharedSetupFlowView: View {
                 }
                 Button("Finish Setup") { coordinator.finish(); dismiss() }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.bgPrimary)
                     .accessibilityIdentifier(AccessibilityID.SharedSetup.finish)
             }
         }

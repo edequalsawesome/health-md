@@ -1099,6 +1099,7 @@ struct IPhoneExportPerformanceLabConfirmationView: View {
                 } else if coordinator.canStart {
                     Button("Start Supervised Run") { start() }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Color.bgPrimary)
                     Button("Not Now", role: .cancel) {
                         coordinator.isConfirmationPresented = false
                     }
@@ -1107,6 +1108,7 @@ struct IPhoneExportPerformanceLabConfirmationView: View {
                             || coordinator.state == .cancelled {
                     Button("Done") { coordinator.dismissCompletedRun() }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Color.bgPrimary)
                 }
                 Spacer()
             }

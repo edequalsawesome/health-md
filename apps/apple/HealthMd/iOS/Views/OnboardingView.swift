@@ -1,5 +1,4 @@
 import SwiftUI
-import StoreKit
 import WebKit
 
 // MARK: - Onboarding Flow
@@ -9,7 +8,6 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var showFolderPicker: Bool
     @ObservedObject var vaultManager: VaultManager
-    @ObservedObject private var purchaseManager = PurchaseManager.shared
     @EnvironmentObject var sharedSetupCoordinator: SharedSetupCoordinator
     let onComplete: () -> Void
     private let analytics = PricingAnalyticsClient.shared
@@ -24,7 +22,6 @@ struct OnboardingView: View {
     @State private var didTrackOnboardingStarted = false
     @State private var trackedStepViews: Set<PricingAnalyticsOnboardingStep> = []
     @State private var didTrackFolderSelected = false
-    @State private var didTrackUnlockStepPaywallShown = false
     @State private var isRequestingHealthAuthorization = false
     @State private var isSharedSetupImporterPresented = false
 
@@ -32,7 +29,6 @@ struct OnboardingView: View {
     private let sampleExportStepIndex = OnboardingStep.sampleExport.rawValue
     private let obsidianPluginStepIndex = OnboardingStep.obsidianPlugin.rawValue
     private let folderStepIndex = OnboardingStep.folder.rawValue
-    private let unlockStepIndex = OnboardingStep.unlock.rawValue
     private let readyStepIndex = OnboardingStep.ready.rawValue
 
     private var step: OnboardingStep {
@@ -43,20 +39,6 @@ struct OnboardingView: View {
         currentStep > 0 && step != .ready
     }
 
-    private var individualUnlockOptions: [HealthMdPurchaseOption] {
-        [.individual]
-    }
-
-    private var familyUnlockOptions: [HealthMdPurchaseOption] {
-        [.family]
-    }
-
-    private var freeExportCTATitle: String {
-        let remaining = purchaseManager.freeExportsRemaining
-        if remaining == 0 { return "Continue to Export" }
-        if remaining == 1 { return "Try 1 Free Export" }
-        return "Try \(remaining) Free Exports"
-    }
 
     /// Setup steps are intentionally not gated. Health access and folder choice
     /// can both be completed later from the app, so onboarding never traps users.
@@ -89,7 +71,7 @@ struct OnboardingView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.horizontal, Spacing.s6)
                             .padding(.top, Spacing.s6)
-                            .padding(.bottom, step == .unlock ? Spacing.s8 : Spacing.s6)
+                    .padding(.bottom, Spacing.s6)
                     }
                     .scrollIndicators(.hidden)
                     .scrollBounceBehavior(.basedOnSize)
@@ -108,16 +90,8 @@ struct OnboardingView: View {
         .onAppear {
             trackInitialOnboardingAnalytics()
         }
-        .onChange(of: purchaseManager.isUnlocked) { _, unlocked in
-            if unlocked && step == .unlock {
-                advance()
-            }
-        }
         .onChange(of: currentStep) { _, stepIndex in
             trackStepViewed(for: stepIndex)
-            if stepIndex == unlockStepIndex {
-                trackUnlockStepPaywallShown()
-            }
         }
         .onChange(of: vaultManager.vaultURL) { _, folderURL in
             if folderURL != nil {
@@ -191,28 +165,6 @@ struct OnboardingView: View {
                 hasFolder: vaultManager.vaultURL != nil
             )
             .transition(stepTransition)
-        case .unlock:
-            UnlockStep(
-                purchaseManager: purchaseManager,
-                individualOptions: individualUnlockOptions,
-                familyOptions: familyUnlockOptions,
-                priceLabel: displayPrice(for:),
-                onPurchase: { option in
-                    analytics.trackOnboardingPurchaseTapped(
-                        productId: option.analyticsProductID,
-                        quotaState: purchaseManager.analyticsQuotaState
-                    )
-                    Task {
-                        await purchaseManager.purchase(option, source: .onboardingUnlock)
-                    }
-                },
-                onRestore: {
-                    Task {
-                        await purchaseManager.restore(source: .onboardingUnlock)
-                    }
-                }
-            )
-            .transition(stepTransition)
         case .ready:
             ReadyStep(
                 healthAuthorized: healthKitManager.isAuthorized,
@@ -274,12 +226,6 @@ struct OnboardingView: View {
                     accessibilityHint: "Completes setup and opens a preview of your first export",
                     action: advance
                 )
-            case .unlock:
-                OnboardingSecondaryButton(
-                    title: freeExportCTATitle,
-                    icon: "arrow.right",
-                    action: continueFreeFromUnlock
-                )
             }
         }
         .disabled(!canAdvance)
@@ -299,15 +245,12 @@ struct OnboardingView: View {
 
     private func advance() {
         if currentStep >= totalSteps - 1 {
-            analytics.trackOnboardingCompleted(quotaState: purchaseManager.analyticsQuotaState)
+            analytics.trackOnboardingCompleted(quotaState: PurchaseManager.shared.analyticsQuotaState)
             onComplete()
             return
         }
 
-        var nextStep = currentStep + 1
-        if nextStep == unlockStepIndex && purchaseManager.isUnlocked {
-            nextStep += 1
-        }
+        let nextStep = currentStep + 1
 
         direction = .forward
         move(to: nextStep)
@@ -361,31 +304,13 @@ struct OnboardingView: View {
         advance()
     }
 
-    private func continueFreeFromUnlock() {
-        analytics.trackOnboardingContinueFreeTapped(quotaState: purchaseManager.analyticsQuotaState)
-        advance()
-    }
-
-    private func displayPrice(for option: HealthMdPurchaseOption) -> String? {
-        #if DEBUG
-        if MarketingCapture.usesStaticPurchasePrices {
-            switch option {
-            case .individual: return "$14.99"
-            case .family: return "$24.99"
-            case .familyUpgrade: return nil
-            }
-        }
-        #endif
-
-        return purchaseManager.product(for: option)?.displayPrice
-    }
 
     private func trackInitialOnboardingAnalytics() {
         guard !didTrackOnboardingStarted else { return }
         didTrackOnboardingStarted = true
         if !didPersistentlyTrackOnboardingStarted {
             didPersistentlyTrackOnboardingStarted = true
-            analytics.trackOnboardingStarted(quotaState: purchaseManager.analyticsQuotaState)
+            analytics.trackOnboardingStarted(quotaState: PurchaseManager.shared.analyticsQuotaState)
         }
         trackStepViewed(for: currentStep)
     }
@@ -408,7 +333,7 @@ struct OnboardingView: View {
               !persistedTrackedSteps.contains(step) else { return }
         trackedStepViews.insert(step)
         persistTrackedStep(step)
-        analytics.trackOnboardingStepViewed(step, quotaState: purchaseManager.analyticsQuotaState)
+        analytics.trackOnboardingStepViewed(step, quotaState: PurchaseManager.shared.analyticsQuotaState)
     }
 
     private var persistedTrackedSteps: Set<PricingAnalyticsOnboardingStep> {
@@ -450,9 +375,9 @@ struct OnboardingView: View {
 
         switch step {
         case .healthAccess:
-            analytics.trackOnboardingHealthSkipped(quotaState: purchaseManager.analyticsQuotaState)
+            analytics.trackOnboardingHealthSkipped(quotaState: PurchaseManager.shared.analyticsQuotaState)
         case .folderSetup:
-            analytics.trackOnboardingFolderSkipped(quotaState: purchaseManager.analyticsQuotaState)
+            analytics.trackOnboardingFolderSkipped(quotaState: PurchaseManager.shared.analyticsQuotaState)
         default:
             break
         }
@@ -481,7 +406,7 @@ struct OnboardingView: View {
         guard !didTrackFolderSelected, !didPersistentlyTrackFolderSelected else { return }
         didTrackFolderSelected = true
         didPersistentlyTrackFolderSelected = true
-        analytics.trackOnboardingFolderSelected(quotaState: purchaseManager.analyticsQuotaState)
+        analytics.trackOnboardingFolderSelected(quotaState: PurchaseManager.shared.analyticsQuotaState)
     }
 
     private func onboardingStep(for index: Int) -> PricingAnalyticsOnboardingStep? {
@@ -491,17 +416,11 @@ struct OnboardingView: View {
         case sampleExportStepIndex: return .sampleExport
         case obsidianPluginStepIndex: return .obsidianPlugin
         case folderStepIndex: return .folderSetup
-        case unlockStepIndex: return .unlock
         case readyStepIndex: return .ready
         default: return nil
         }
     }
 
-    private func trackUnlockStepPaywallShown() {
-        guard !didTrackUnlockStepPaywallShown else { return }
-        didTrackUnlockStepPaywallShown = true
-        analytics.trackPaywallShown(context: .onboarding, quotaState: purchaseManager.analyticsQuotaState)
-    }
 }
 
 private enum OnboardingStep: Int, CaseIterable {
@@ -510,7 +429,6 @@ private enum OnboardingStep: Int, CaseIterable {
     case sampleExport
     case obsidianPlugin
     case folder
-    case unlock
     case ready
 }
 
@@ -844,142 +762,6 @@ private struct FolderSetupStep: View {
                 OnboardingFeatureRow(icon: "desktopcomputer", title: "Connected Mac Later", description: "Install the Mac app later to send iPhone-configured exports to a Mac folder.")
             }
         }
-    }
-}
-
-private struct UnlockStep: View {
-    @ObservedObject var purchaseManager: PurchaseManager
-    let individualOptions: [HealthMdPurchaseOption]
-    let familyOptions: [HealthMdPurchaseOption]
-    let priceLabel: (HealthMdPurchaseOption) -> String?
-    let onPurchase: (HealthMdPurchaseOption) -> Void
-    let onRestore: () -> Void
-
-    @State private var selectedAudience: OnboardingPricingAudience = .individual
-
-    private var selectedOptions: [HealthMdPurchaseOption] {
-        switch selectedAudience {
-        case .individual: return individualOptions
-        case .family: return familyOptions
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: Spacing.s6) {
-            OnboardingHeader(
-                eyebrow: "Full Access",
-                title: "Keep Your Health Journal Going",
-                description: "Your first \(PurchaseManager.freeExportLimit) exports let you test manual or scheduled workflows. Unlock unlimited private exports when you’re ready.",
-                icon: "lock.open.fill",
-                showsIcon: false
-            )
-
-            OnboardingMiniFeatureList {
-                OnboardingMiniFeatureRow(icon: "archivebox.fill", title: "Permanent Health Archive", description: "Keep exporting Apple Health into files you control.")
-                OnboardingMiniFeatureRow(icon: "calendar.badge.clock", title: "Fresh Daily Notes", description: "Automations keep your Obsidian or Files journal current.")
-            }
-
-            VStack(spacing: Spacing.s3) {
-                OnboardingPricingAudiencePicker(selection: $selectedAudience)
-
-                OnboardingPlanSection(title: selectedAudience.sectionTitle) {
-                    ForEach(selectedOptions) { option in
-                        OnboardingPurchaseButton(
-                            title: option.displayTitle,
-                            subtitle: option.displaySubtitle,
-                            priceLabel: purchaseButtonPriceLabel(for: option),
-                            icon: option.iconName,
-                            badge: option.badge,
-                            isPrimary: option == .individual || option == .family,
-                            isLoading: purchaseManager.purchasingOption == option || isPurchaseOptionLoading(option),
-                            isDisabled: isPurchaseButtonDisabled(for: option),
-                            action: { onPurchase(option) }
-                        )
-                    }
-                }
-
-                if let error = purchaseManager.purchaseError {
-                    Text(error)
-                        .font(Typography.caption())
-                        .foregroundStyle(error.contains("cody@isolated.tech") ? Color.textMuted : Color.error)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.s3)
-                        .accessibilityLabel(error)
-                } else if let productLoadError = purchaseManager.productLoadError, !purchaseManager.isLoadingProducts {
-                    VStack(spacing: Spacing.s2) {
-                        Text(productLoadError)
-                            .font(Typography.caption())
-                            .foregroundStyle(Color.error)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, Spacing.s3)
-                            .accessibilityLabel(productLoadError)
-
-                        Button {
-                            Task { await purchaseManager.loadProductsIfNeeded(force: true) }
-                        } label: {
-                            Text("Try Again")
-                                .font(Typography.bodyEmphasis())
-                                .foregroundStyle(Color.accent)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Try loading purchase options again")
-                    }
-                }
-
-                Button(action: onRestore) {
-                    HStack(spacing: Spacing.s2) {
-                        if purchaseManager.isRestoring {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .accessibilityHidden(true)
-                        }
-                        Text("Restore Purchase")
-                            .font(Typography.bodyEmphasis())
-                    }
-                    .foregroundStyle(Color.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 40)
-                }
-                .buttonStyle(.plain)
-                .disabled(purchaseManager.isPurchasing || purchaseManager.isRestoring)
-                .accessibilityLabel("Restore previous purchase")
-            }
-        }
-        .task { await purchaseManager.loadProductsIfNeeded() }
-    }
-
-    private func purchaseButtonPriceLabel(for option: HealthMdPurchaseOption) -> String? {
-        if TestMode.isUITesting { return priceLabel(option) }
-        #if DEBUG
-        if MarketingCapture.usesStaticPurchasePrices { return priceLabel(option) }
-        #endif
-        if let price = priceLabel(option) { return price }
-        if isPurchaseOptionLoading(option) { return "Loading…" }
-        if purchaseManager.productLoadError != nil || !purchaseManager.productsByID.isEmpty { return "Unavailable" }
-        return "Loading…"
-    }
-
-    private func isPurchaseButtonDisabled(for option: HealthMdPurchaseOption) -> Bool {
-        purchaseManager.isPurchasing
-            || purchaseManager.isRestoring
-            || isPurchaseOptionLoading(option)
-            || !isPurchaseOptionAvailable(option)
-    }
-
-    private func isPurchaseOptionLoading(_ option: HealthMdPurchaseOption) -> Bool {
-        if TestMode.isUITesting { return false }
-        #if DEBUG
-        if MarketingCapture.usesStaticPurchasePrices { return false }
-        #endif
-        return purchaseManager.isLoadingProducts
-    }
-
-    private func isPurchaseOptionAvailable(_ option: HealthMdPurchaseOption) -> Bool {
-        if TestMode.isUITesting { return true }
-        #if DEBUG
-        if MarketingCapture.usesStaticPurchasePrices { return true }
-        #endif
-        return purchaseManager.product(for: option) != nil
     }
 }
 
@@ -1784,169 +1566,5 @@ private struct OnboardingSecondaryButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-    }
-}
-
-private enum OnboardingPricingAudience: String, CaseIterable, Identifiable {
-    case individual
-    case family
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .individual: return "Individual"
-        case .family: return "Family"
-        }
-    }
-
-    var sectionTitle: String {
-        switch self {
-        case .individual: return "Individual"
-        case .family: return "Family Sharing"
-        }
-    }
-}
-
-private struct OnboardingPricingAudiencePicker: View {
-    @Binding var selection: OnboardingPricingAudience
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(OnboardingPricingAudience.allCases) { audience in
-                Button {
-                    withAnimation(AnimationTimings.fast) {
-                        selection = audience
-                    }
-                } label: {
-                    Text(audience.title)
-                        .font(Typography.bodyEmphasis())
-                        .foregroundStyle(selection == audience ? Color.bgPrimary : Color.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(selection == audience ? Color.geistGray1000 : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: GeistRadius.sm, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(audience.title)
-                .accessibilityAddTraits(selection == audience ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Color.bgPrimary)
-        .clipShape(RoundedRectangle(cornerRadius: GeistRadius.md, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: GeistRadius.md, style: .continuous)
-                .strokeBorder(Color.borderSubtle, lineWidth: 1)
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Plan type")
-    }
-}
-
-private struct OnboardingPlanSection<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s2) {
-            Text(title)
-                .font(Typography.label())
-                .foregroundStyle(Color.textMuted)
-                .textCase(.uppercase)
-                .tracking(0.4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(spacing: Spacing.s3) {
-                content()
-            }
-        }
-    }
-}
-
-private struct OnboardingPurchaseButton: View {
-    let title: String
-    let subtitle: String
-    let priceLabel: String?
-    let icon: String
-    var badge: String? = nil
-    let isPrimary: Bool
-    let isLoading: Bool
-    let isDisabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Spacing.s3) {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold, design: .default))
-                    .foregroundStyle(isPrimary ? Color.bgPrimary : Color.accent)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: Spacing.s1) {
-                    HStack(spacing: Spacing.s2) {
-                        Text(title)
-                            .font(Typography.headline())
-                            .foregroundStyle(isPrimary ? Color.bgPrimary : Color.textPrimary)
-                        if let badge {
-                            Text(badge)
-                                .font(Typography.monoCaptionEmphasis())
-                                .foregroundStyle(isPrimary ? Color.bgPrimary : Color.accent)
-                                .padding(.horizontal, Spacing.s2)
-                                .padding(.vertical, 2)
-                                .background((isPrimary ? Color.bgPrimary : Color.accent).opacity(0.12), in: Capsule())
-                        }
-                    }
-                    Text(subtitle)
-                        .font(Typography.caption())
-                        .foregroundStyle(isPrimary ? Color.bgPrimary.opacity(0.78) : Color.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: Spacing.s2)
-
-                if isLoading {
-                    HStack(spacing: Spacing.s2) {
-                        ProgressView()
-                            .progressViewStyle(CircularProgressViewStyle(tint: isPrimary ? Color.bgPrimary : Color.accent))
-                            .accessibilityHidden(true)
-                        Text(priceLabel ?? "Loading…")
-                            .font(Typography.bodyEmphasis())
-                            .foregroundStyle(isPrimary ? Color.bgPrimary : Color.textPrimary)
-                            .lineLimit(1)
-                    }
-                } else {
-                    Text(priceLabel ?? "—")
-                        .font(Typography.bodyEmphasis())
-                        .foregroundStyle(isPrimary ? Color.bgPrimary : Color.textPrimary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(Spacing.s3)
-            .background(isPrimary ? Color.geistGray1000 : Color.bgPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: GeistRadius.md, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: GeistRadius.md, style: .continuous)
-                    .strokeBorder(isPrimary ? Color.geistGray1000 : Color.borderSubtle, lineWidth: 1)
-            )
-            .opacity(isDisabled ? 0.6 : 1)
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .accessibilityLabel(accessibilityText)
-        .accessibilityHint(accessibilityHint)
-    }
-
-    private var accessibilityHint: String {
-        if !isDisabled { return "Double tap to purchase" }
-        return isLoading ? "Purchase options are loading" : "Purchase is currently unavailable"
-    }
-
-    private var accessibilityText: String {
-        if let priceLabel {
-            return "\(title), \(subtitle), \(priceLabel)"
-        }
-        return "\(title), \(subtitle)"
     }
 }

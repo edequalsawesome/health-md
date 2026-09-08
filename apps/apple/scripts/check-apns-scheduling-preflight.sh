@@ -128,8 +128,9 @@ source_contains "${IOS_APP_DELEGATE}" "userInfo[\"type\"] as? String == \"schedu
 source_contains "${IOS_APP_DELEGATE}" "performSilentPushExport(fireDate: fireDate, kind: kind)" "AppDelegate invokes scheduled export from silent push with schedule kind"
 
 echo ""
-echo "Checking PushRegistrationManager worker contract..."
-source_contains "${PUSH_REGISTRATION_MANAGER}" "URL(string: \"https://healthmd-receipt-verifier.costream.workers.dev\")" "PushRegistrationManager uses the production worker endpoint"
+echo "Checking PushRegistrationManager personal-build default..."
+source_contains "${PUSH_REGISTRATION_MANAGER}" "baseURL: URL? = nil" "PushRegistrationManager has no default worker endpoint"
+source_contains "${PUSH_REGISTRATION_MANAGER}" "guard baseURL != nil else { return }" "PushRegistrationManager keeps local scheduling when no worker is configured"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "postJSON(path: \"/devices/register\", body: body, label: \"register\")" "PushRegistrationManager registers APNs device tokens"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "postJSON(path: \"/schedules/upsert\", body: body, label: \"schedule\")" "PushRegistrationManager upserts schedules"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "let userId: String" "Worker payload includes userId"

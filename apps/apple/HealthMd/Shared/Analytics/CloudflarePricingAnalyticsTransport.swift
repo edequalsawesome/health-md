@@ -10,7 +10,6 @@ import Foundation
 nonisolated final class CloudflarePricingAnalyticsTransport: PricingAnalyticsTransport, @unchecked Sendable {
     private static let endpointInfoKey = "PRICING_ANALYTICS_ENDPOINT_URL"
     private static let tokenInfoKey = "PRICING_ANALYTICS_INGEST_TOKEN"
-    private static let defaultProductionEndpointURLString = "https://health-md-pricing-analytics.costream.workers.dev"
 
     private let endpointURL: URL
     private let ingestToken: String?
@@ -83,8 +82,7 @@ nonisolated final class CloudflarePricingAnalyticsTransport: PricingAnalyticsTra
     ) -> URL? {
         let value = [
             environment[endpointInfoKey],
-            bundle.object(forInfoDictionaryKey: endpointInfoKey) as? String,
-            defaultProductionEndpointURLString
+            bundle.object(forInfoDictionaryKey: endpointInfoKey) as? String
         ]
         .compactMap(sanitizedConfigValue)
         .first
