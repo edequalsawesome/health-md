@@ -1,251 +1,78 @@
 # Health.md
 
-> **Apple Health to Markdown, JSON, CSV, and Obsidian Bases — private files you control.**
+Health.md is a local-first health data platform. This personal fork follows [CodyBontecou/health-md](https://github.com/CodyBontecou/health-md). Its Apple build includes unrestricted local exports and an adaptive Catppuccin theme; see [personal build notes](apps/apple/docs/personal-build.md). The imported monorepo also contains the Android app, standalone CLI, wake service, practice boundary, and website.
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-iOS%2017%2B%20%7C%20macOS%2014%2B-lightgrey)](#tech-stack)
-[![Swift](https://img.shields.io/badge/swift-5-orange)](#tech-stack)
+## Agent skills
 
-Health.md turns Apple Health into a local-first health journal. Pick the metrics you care about, preview the output, then export clean Markdown, JSON, CSV, or Obsidian Bases YAML to Files, iCloud Drive, your Obsidian vault, or a nearby Mac. No accounts. No health-data cloud. Your health records stay on your devices and in folders you choose.
+Health.md publishes four instruction bundles from [`.agents/skills`](.agents/skills):
 
-**[🌐 healthmd.isolated.tech](https://healthmd.isolated.tech)** · **[📲 Download on the App Store](https://apps.apple.com/us/app/health-md/id6757763969)** · **[📚 Docs](docs/index.md)** · **[🐛 Issues](https://github.com/CodyBontecou/health-md/issues)** · **[💬 Discord](https://discord.gg/jNRWSSSz4N)** · **[⭐ Star this repo](https://github.com/CodyBontecou/health-md)**
+| Skill | Use it for |
+| --- | --- |
+| [`healthmd-cli`](.agents/skills/healthmd-cli/SKILL.md) | Consumer CLI and MCP workflows with bounded, user-authorized health access |
+| [`healthmd-cli-operator`](.agents/skills/healthmd-cli-operator/SKILL.md) | Direct iPhone operations and durable-job recovery |
+| [`healthmd-cli-development`](.agents/skills/healthmd-cli-development/SKILL.md) | CLI, MCP, protocol, and iPhone direct-service development |
+| [`healthmd-cli-qa`](.agents/skills/healthmd-cli-qa/SKILL.md) | Automated and physical-device CLI/MCP validation |
 
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/app-store/ios-iphone-67/01_apple_health_to_markdown.png" alt="Apple Health to Markdown" width="260"></td>
-    <td align="center"><img src="screenshots/app-store/ios-iphone-67/03_choose_170_metrics.png" alt="Choose 170+ metrics" width="260"></td>
-    <td align="center"><img src="screenshots/app-store/ios-iphone-67/04_automate_every_export.png" alt="Automate every export" width="260"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Apple Health to Markdown</strong></td>
-    <td align="center"><strong>Choose 170+ metrics</strong></td>
-    <td align="center"><strong>Automate every export</strong></td>
-  </tr>
-</table>
-
-## Features
-
-### Apple Health Export
-
-Read HealthKit data on iPhone and write it to plain files. Health.md supports 170+ selectable metrics across sleep, activity, heart, respiratory, vitals, body measurements, mobility, cycling, nutrition, vitamins, minerals, hearing, mindfulness, reproductive health, symptoms, medications, and workouts.
-
-### Obsidian-Native Journaling
-
-Export daily notes directly into an Obsidian vault, use date placeholders in folder paths, customize Markdown templates, inject health sections into existing daily notes, and emit Obsidian Bases frontmatter so your health data becomes queryable in database views.
-
-### Multiple File Formats
-
-Choose any combination of:
-
-- **Markdown** — readable daily summaries with optional frontmatter
-- **Obsidian Bases** — YAML/frontmatter-first notes for database queries
-- **JSON** — structured payloads for analysis or automation
-- **CSV** — one row per metric for spreadsheets and notebooks
-
-One export action can write multiple formats for multiple days.
-
-### Metric Selection & Formatting
-
-Search metrics, enable categories, choose units, customize metric names, control filename templates (`{date}`, `{year}`, `{month}`, `{weekday}`), and organize exports into folders with placeholders like `{year}/{month}` or `{quarter}`.
-
-### Individual Entry Tracking
-
-Alongside daily summaries, Health.md can create timestamped files for individual records:
-
-- **Mood / State of Mind** entries with valence, labels, and associations
-- **Workouts** with duration, calories, distance, heart-rate details, splits, and form metrics
-- **Vitals** such as blood pressure and blood glucose readings
-
-Example output:
-
-```text
-vault/
-├── Health/
-│   └── 2026-02-05.md
-└── entries/
-    ├── mindfulness/
-    │   └── 2026_02_05_1030_daily_mood.md
-    ├── workouts/
-    │   └── 2026_02_05_0700_workouts.md
-    └── vitals/
-        └── 2026_02_05_0900_blood_pressure.md
-```
-
-### Automation & Shortcuts
-
-Schedule daily or weekly exports, retry from export history, and trigger exports from Apple Shortcuts. App Intents include Export Yesterday, Export Specific Date, Export Date Range, Export Last N Days, Get Health Summary, Get Last Export Status, and Set Scheduled Export Enabled.
-
-### Mac Destination
-
-Use the macOS companion app as a local destination for iPhone-configured exports. The iPhone reads HealthKit, applies your selected settings, and sends the export job directly to the Mac over local network / Multipeer Connectivity. The Mac writes the received files to a destination folder you choose and stays available from the menu bar.
-
-macOS cannot read Apple Health directly, so the iPhone remains the source of truth for HealthKit data.
-
-## Pricing
-
-Health.md includes **3 free export actions** so you can verify permissions, folder access, formats, and your Obsidian workflow.
-
-Unlimited exports are unlocked with a **one-time Full Access purchase** through StoreKit. No subscription. No recurring charge. The live price is shown by the App Store inside the app.
-
-The free counter tracks export actions, not files: exporting Markdown + JSON + CSV for a date range still counts as one export action.
-
-## Tech Stack
-
-- **Language:** Swift 5
-- **UI:** SwiftUI
-- **Minimum iOS:** 17.0
-- **Minimum macOS:** 14.0
-- **Purchases:** StoreKit 2
-- **Sync:** Multipeer Connectivity + Bonjour/local network discovery
-- **Automation:** App Intents, BackgroundTasks, UserNotifications, APNs silent pushes
-- **Storage:** UserDefaults, Keychain, security-scoped bookmarks, local files
-- **Attribution / experiments:** AppsFlyerLib and privacy-safe pricing analytics metadata
-
-### Frameworks Used
-
-| Framework | Purpose |
-|-----------|---------|
-| HealthKit | Apple Health authorization and sample reads on iPhone |
-| SwiftUI | iOS, iPadOS, and macOS interface |
-| AppIntents | Apple Shortcuts actions |
-| StoreKit | One-time Full Access unlock |
-| MultipeerConnectivity | Local iPhone → Mac export jobs |
-| BackgroundTasks / UserNotifications | Scheduled exports and retry notifications |
-| Security | Keychain-backed unlock/quota/install state |
-| ServiceManagement | macOS launch-at-login helper behavior |
-| AppsFlyerLib | Release-build affiliate attribution |
-
-## Project Structure
-
-```text
-HealthMd/
-  iOS/
-    ContentView.swift              # iPhone/iPad root UI
-    AppIntents/                    # Shortcuts actions
-    Components/                    # Shared iOS controls
-    Views/                         # Export, schedule, settings, paywall, onboarding
-  iPad/                            # iPad sidebar-oriented screens
-  macOS/
-    HealthMdApp+macOS.swift        # macOS app entry point
-    Managers/                      # Mac export execution and local data store
-    Views/                         # Mac destination, menu bar, settings, history
-  Shared/
-    Analytics/                     # Privacy-safe pricing/activation event model
-    Export/                        # Markdown, JSON, CSV, Obsidian Bases exporters
-    Managers/                      # HealthKit, vault, purchase, scheduling orchestration
-    Models/                        # HealthData, metrics, export settings, history
-    Notifications/                 # Export notification scheduling
-    Protocols/                     # Health store and runtime seams for tests
-    Sync/                          # Multipeer sync protocol and Mac export jobs
-    Theme/                         # Design tokens
-    Utilities/                     # Units, review, feedback helpers
-  Assets.xcassets/                 # Shared app icons and assets
-  *.entitlements                   # iOS and macOS capabilities
-
-HealthMdTests/                     # Unit tests
-HealthMdUITests/                   # UI tests
-worker/pricing-analytics/          # Cloudflare Worker + D1 pricing analytics endpoint
-metadata/                          # App Store metadata/localizations
-screenshots/                       # App Store and marketing screenshots
-docs/                              # Feature docs, QA notes, experiment runbooks
-```
-
-## Build Targets
-
-| Target | Bundle ID | Platform |
-|--------|-----------|----------|
-| HealthMd | `com.codybontecou.obsidianhealth` | iOS / iPadOS |
-| HealthMd-macOS | `com.codybontecou.obsidianhealth` | macOS |
-| HealthMdTests | `com.codybontecou.HealthMdTests` | Unit tests |
-| HealthMdUITests | `com.codybontecou.HealthMdUITests` | iOS UI tests |
-
-## Setup
-
-1. Open `HealthMd.xcodeproj` in Xcode.
-2. Select the **HealthMd** scheme for iOS or **HealthMd-macOS** for macOS.
-3. Set your development team and signing settings.
-4. Run the iOS app on a physical iPhone for real HealthKit data.
-5. Grant Health permissions and choose an export folder.
-6. Optional: open the Mac app, choose a destination folder, then select **Connected Mac** from the iPhone Export tab.
-
-### Build from CLI
+Most users should install only the [consumer skill on skills.sh](https://skills.sh/CodyBontecou/health-md/healthmd-cli):
 
 ```bash
-# iOS build
-xcodebuild -project HealthMd.xcodeproj -scheme HealthMd -destination 'generic/platform=iOS' build
-
-# macOS build
-xcodebuild -project HealthMd.xcodeproj -scheme HealthMd-macOS -destination 'platform=macOS' build
+npx skills add CodyBontecou/health-md@healthmd-cli
 ```
 
-### AppsFlyer Dev Key
+A skill supplies agent instructions; it does not install the `healthmd` binaries, configure MCP, pair a phone, or grant health-data access. See [Agent skills and installation](docs/agents/skills.md) for contributor skill commands, local-checkout installation, updates, privacy boundaries, and the publishing contract. Review the [CLI preview status](apps/cli/README.md) before use.
 
-Debug builds disable AppsFlyer automatically. Non-Debug builds require a dev key and fail fast if it is missing:
+## Repository layout
+
+| Path | Product | Toolchain |
+| --- | --- | --- |
+| [`apps/apple`](apps/apple) | iOS, iPadOS, macOS, watchOS, and widgets | Xcode / Swift |
+| [`apps/android`](apps/android) | Android app and direct protocol client | Gradle / Kotlin |
+| [`apps/cli`](apps/cli) | Portable `healthmd` CLI | Cargo / Rust |
+| [`apps/practice`](apps/practice) | Isolated synthetic clinician portal and future clinical boundary | Node.js / Cloudflare Workers |
+| [`apps/wake`](apps/wake) | Notification-only Direct CLI wake doorbell | TypeScript / Cloudflare Workers |
+| [`apps/website`](apps/website) | Product website and documentation | Node.js / Astro |
+| [`packages/contracts`](packages/contracts) | Cross-platform schemas and compatibility fixtures | Language-neutral |
+| [`packages/healthmd-core-rust`](packages/healthmd-core-rust) | Shared export core, UniFFI binding tooling, and direct protocol | Cargo / Rust |
+
+The [Health.md Obsidian plugin](https://github.com/CodyBontecou/health-md-visualizations) remains in its own repository and is treated as an external integration.
+
+## Development
+
+Each product keeps its native build system and lockfiles. The root `Makefile` provides convenience commands without replacing component tooling.
 
 ```bash
-bash scripts/set-appsflyer-dev-key.sh "<APPS_FLYER_DEV_KEY>"
+make test-contracts
+make test-core
+make core-bindings
+make check-core-bindings
+make test-apple
+make test-android
+make test-cli
+make test-practice
+make test-wake
+make test-website
 ```
 
-## Testing
+See each component's README and `AGENTS.md` for platform-specific setup and release instructions.
 
-Run both iOS and macOS test suites:
+## Cross-platform product policy
 
-```bash
-make test
-```
+Health.md keeps Apple and Android unified whenever their operating systems expose semantically compatible capabilities. Shared features should align user outcomes, terminology, settings semantics, public IDs, units, reducers, missingness, provenance, completeness, and automation behavior. Native UI and implementation may follow platform conventions.
 
-Focused commands:
+When the operating systems differ, Health.md represents that difference explicitly instead of fabricating parity. Unsupported data is omitted/reported unavailable, temporary gaps are tracked as planned with a target, and related-but-different values—such as HealthKit HRV SDNN and Health Connect/WHOOP RMSSD—keep distinct identities.
 
-```bash
-make test-ios
-make test-macos
-make coverage
-make check-apns-scheduling
-```
+The governing workflow and definition of done are in [`docs/architecture/cross-platform-unification-policy.md`](docs/architecture/cross-platform-unification-policy.md).
 
-The Makefile wraps the shared Xcode schemes:
+The product-wide feature baseline lives in [`docs/features/feature-inventory.md`](docs/features/feature-inventory.md): every feature across Apple, Android, CLI, core, contracts, practice, wake, and website surfaces, with source evidence, per-feature documentation status, and the gap list used to manage documentation. Update it when adding a feature. Per-capability Apple↔Android pairings and honest parity classifications live in [`docs/features/feature-parity.md`](docs/features/feature-parity.md).
 
-```bash
-xcodebuild test -project HealthMd.xcodeproj -scheme HealthMd-Tests-iOS -destination "platform=iOS Simulator,name=iPhone 16 Pro,arch=$(uname -m)" CODE_SIGNING_ALLOWED=NO
-xcodebuild test -project HealthMd.xcodeproj -scheme HealthMd-Tests-macOS -destination "platform=macOS,arch=$(uname -m)" CODE_SIGNING_ALLOWED=NO
-```
+## Public contracts
 
-## Permissions & Entitlements
+Health.md exports and the direct-device protocol are long-lived compatibility contracts used across Apple, Android, the CLI, website documentation, and external integrations. Contract changes must update fixtures and run every affected consumer's compatibility tests.
 
-Health.md requests permissions only when a feature needs them:
+See [`apps/apple/docs/features/export-schema.md`](apps/apple/docs/features/export-schema.md) for the current Apple export contract and [`apps/android/docs/export-contract/migration-plan.md`](apps/android/docs/export-contract/migration-plan.md) for Android compatibility profiles. Normative direct-protocol specifications, interoperability vectors, and the cross-product contract inventory live in [`packages/contracts`](packages/contracts). Their shared Rust implementation and canonical metric/profile registry live in [`packages/healthmd-core-rust`](packages/healthmd-core-rust); moving deterministic metadata there does not change protocol bytes or public export schemas.
 
-- **Health read access** — required to export Apple Health data on iPhone
-- **Health background delivery** — supports scheduled export wakeups
-- **Notifications / APNs** — scheduled export triggers and retry prompts
-- **Local Network / Bonjour** — optional iPhone → Mac destination discovery
-- **User-selected files** — macOS destination folder access with security-scoped bookmarks
-
-## Privacy
-
-Health data stays local-first:
-
-- HealthKit samples are read on iPhone and written directly to folders you choose.
-- iPhone → Mac exports travel directly over local network / Multipeer Connectivity, not through a Health.md server.
-- Scheduled exports register APNs token + schedule metadata so the server can send a silent push at the right time; health samples and exported files are not sent to that worker.
-- Pricing/activation analytics are deliberately coarse and prohibit health values, metric names, dates, file paths, vault names, workout details, medication details, peer device names, and user text.
-- Feedback diagnostics are user-initiated and can be edited before sending.
-
-If you want the strictest local setup, use manual exports, keep Mac Destination off, and leave Scheduled Exports disabled.
-
-## Documentation
-
-- [Feature documentation index](docs/features/index.md) — canonical feature inventory and user-facing docs drafts
-- [Privacy and local-first design](docs/features/privacy-local-first.md) — what stays local and what metadata may leave the device
-- [Scheduled exports](docs/features/scheduled-exports.md) — APNs scheduling, locked-device retries, and QA notes
-- [Testing guide](docs/testing/TDD.md) — test workflow and quality gates
-- [Pricing analytics worker](worker/pricing-analytics/README.md) — Cloudflare Worker + D1 ingestion notes
-
-## Contributing
-
-Bug reports, feature ideas, docs fixes, and pull requests are welcome. Open an issue with the workflow you are trying to build, the export format you need, or the HealthKit category you want Health.md to support next.
+Apple v8, Android frozen v4, and Android analytical v5 remain explicit historical/current profiles. The proposed common successor is [`healthmd.health_data` v9](packages/contracts/proposals/unified-health-data-v9/contract.md); it unifies truthful shared semantics while preserving independently versioned platform sections for OS-specific data.
 
 ## License
 
-Health.md is licensed under the [GNU Affero General Public License v3.0](LICENSE). The AGPL ensures that modified versions — including hosted services — must also publish their source, preserving the local-first privacy promise.
+Licensing is documented in [`LICENSES.md`](LICENSES.md). Apple, Android, CLI, Practice, wake, contracts, and shared-core Rust source are AGPL-3.0-only; the website is MIT-licensed.

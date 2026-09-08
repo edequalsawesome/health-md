@@ -1,0 +1,101 @@
+# Xcode
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Build
+build/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Node modules
+node_modules/
+
+# CocoaPods
+Pods/
+
+# Carthage
+Carthage/Build/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Pi agent
+.pi/
+
+# Codex/browser automation local artifacts
+.codex/
+.playwright-cli/
+artifacts/
+# Keep the package directory and marker in source while ignoring its compiled XCFramework.
+!Packages/HealthMdCoreRust/Artifacts/
+!Packages/HealthMdCoreRust/Artifacts/.gitkeep
+
+# Expo
+.expo/
+
+# Local/duplicate asset folders
+# AppIcon.appiconset/  # Removed - needed for builds
+
+# Test targets (if not needed in version control)
+HealthToObsidianAppUITests2/
+
+# Build artifacts
+Health.md.app/
+*.zip
+
+# Marketing screenshots
+marketing/
+
+# Keep generated screenshot batches local by default, but allow the
+# README's App Store screenshots to be versioned so GitHub can render them.
+screenshots/*
+!screenshots/app-store/
+screenshots/app-store/*
+!screenshots/app-store/ios-iphone-67/
+!screenshots/app-store/ios-iphone-67/*.png
+!screenshots/macos/
+screenshots/macos/*
+!screenshots/macos/README.md
+!screenshots/macos/copy.json
+
+# asc release run checkpoints (per-release artifacts)
+.asc/
+
+# Local tool config
+.isolated.json
+.mcp.json
+
+# Sales/analytics reports
+*.gz
+
+# App Store metadata pulled locally. Keep canonical app-info and IAP localization
+# sources in Git; version files are force-tracked per release.
+metadata/
+!metadata/
+metadata/*
+!metadata/app-info/
+!metadata/app-info/*.json
+!metadata/in-app-purchases.json
+
+# Local capture script
+scripts/capture-docs.sh
+
+# Wrangler local state
+.wrangler/
+
+# LLVM coverage artifacts
+*.profraw

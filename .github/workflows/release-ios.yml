@@ -1,31 +1,39 @@
 # Build and submit Health.md iOS to App Store Connect.
 #
 # Triggers:
-#   - push to v* tag (full submission)
-#   - workflow_dispatch (manual testing with dry_run / skip_asc_submit)
+#   - workflow_dispatch with a draft GitHub Release's v* tag (canonical submission path)
+#   - publishing a GitHub Release with a v* tag (legacy fallback)
 #
-# Effects on tag push:
+# Effects on a tagged release run:
 #   1. Build, sign, and export iOS App Store .ipa
 #   2. Upload the .ipa to ASC and submit for review (IOS platform)
-#   3. Upsert a DRAFT GitHub release for v<version> (no iOS asset attached — .ipa is not user-facing)
+#   3. Reuse the GitHub release as the release record (no iOS asset attached — .ipa is not user-facing)
 #
-# What this workflow does NOT do (moved to announce.yml, fired by ASC webhook on approval):
-#   - Promote the GitHub release from draft → published
+# What this workflow does NOT do (moved to apple-announce.yml, fired by ASC webhook on approval):
 #   - Post to Discord
 # (isolated.tech is macOS-only — iOS distribution is App Store only.)
 #
+# Bot-authored release publishes are skipped so apple-announce.yml can publish legacy draft releases
+# without redeploying the same build to ASC.
+#
 # Secrets required:
 #   Signing:       APPLE_CERTIFICATE_P12 (combined identities), APPLE_CERTIFICATE_PASSWORD,
-#                  IOS_APP_STORE_PROVISIONING_PROFILE, APPLE_TEAM_ID
-#   App Store:     ASC_KEY_ID, ASC_ISSUER_ID, ASC_API_KEY_P8, HEALTHMD_ASC_APP_ID
+#                  APPLE_TEAM_ID
+#   Provisioning:  ASC_KEY_ID, ASC_ISSUER_ID, ASC_API_KEY_P8 (used by Xcode automatic signing)
+#   App Store:     HEALTHMD_ASC_APP_ID
 
-name: Release iOS
+name: Apple Release iOS
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: 'Existing v* release tag to submit from main (for reruns after workflow-only fixes)'
+        required: false
+        default: ''
+        type: string
       dry_run:
         description: 'Dry run (build but do not publish anywhere)'
         required: false
@@ -36,9 +44,18 @@ on:
         required: false
         default: false
         type: boolean
+      app_info:
+        description: 'App Info ID override for asc metadata apply (use when multiple ASC app infos exist, e.g. during a concurrent platform submission)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
 
 env:
   XCODE_SCHEME: HealthMd
@@ -49,43 +66,114 @@ env:
 jobs:
   release:
     name: Build & Submit iOS
-    runs-on: self-hosted
-    timeout-minutes: 45
+    if: ${{ github.event_name != 'release' || (startsWith(github.event.release.tag_name, 'v') && github.event.release.author.login != 'github-actions[bot]') }}
+    # Keep releases available when the optional self-hosted Mac is offline. The
+    # Apple CI suite qualifies this same hosted image and its Xcode toolchain.
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/apple
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
       - name: Configure Git defaults
         run: git config --global init.defaultBranch main
 
       - name: Determine release metadata
         id: meta
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            TAG="${{ github.event.release.tag_name }}"
+            if [[ "$TAG" != v* ]]; then
+              echo "::error::Release tag must start with 'v' (for example v1.2.3); got '$TAG'"
+              exit 1
+            fi
+            VERSION="${TAG#v}"
+            MODE="tag"
+            TRIGGER="release"
+          elif [[ -n "${{ github.event.inputs.release_tag || '' }}" ]]; then
+            TAG="${{ github.event.inputs.release_tag }}"
+            if [[ "$TAG" != v* ]]; then
+              echo "::error::Manual release tag must start with 'v' (for example v1.2.3); got '$TAG'"
+              exit 1
+            fi
+            VERSION="${TAG#v}"
+            MODE="tag"
+            TRIGGER="manual-release"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
             VERSION="${TAG#v}"
             MODE="tag"
+            TRIGGER="tag"
           else
             MODE="branch"
             TAG=""
             VERSION=""
+            TRIGGER="manual"
           fi
-          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Running in $MODE mode (tag=$TAG)"
-
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
+          {
+            echo "mode=$MODE"
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "trigger=$TRIGGER"
+          } >> "$GITHUB_OUTPUT"
+          echo "Running in $MODE mode via $TRIGGER (tag=$TAG)"
 
       - name: Setup Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
 
-      - name: Verify asc CLI
+      - name: Prepare and validate shared Rust core for Apple
+        run: make prepare-healthmd-core-rust
+
+      - name: Install asc CLI
         run: |
-          asc --version || { echo "::error::asc CLI not found on runner"; exit 1; }
+          if ! command -v asc >/dev/null 2>&1; then
+            brew install asc
+          fi
+          asc --version
+
+      - name: Validate canonical App Store metadata
+        run: |
+          asc metadata validate --dir metadata --output table
+          jq -e '
+            .schemaVersion == 1 and
+            (.products | length > 0) and
+            all(.products[];
+              (.id | type == "string" and length > 0) and
+              (.productId | type == "string" and length > 0) and
+              (.localizations | length > 0) and
+              all(.localizations[];
+                (.name | type == "string" and length >= 2 and length <= 30) and
+                (.description | type == "string" and length > 0 and length <= 45)
+              )
+            )
+          ' metadata/in-app-purchases.json >/dev/null
+
+      - name: Configure App Store Connect API key
+        env:
+          ASC_KEY_ID_SECRET: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID_SECRET: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          ASC_KEY_DIR="$RUNNER_TEMP/.asc-keys"
+          mkdir -p "$ASC_KEY_DIR"
+          chmod 700 "$ASC_KEY_DIR"
+          ASC_KEY_PATH="$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID_SECRET}.p8"
+          echo "$ASC_API_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
+          chmod 600 "$ASC_KEY_PATH"
+          {
+            echo "ASC_KEY_ID=$ASC_KEY_ID_SECRET"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID_SECRET"
+            echo "ASC_PRIVATE_KEY_PATH=$ASC_KEY_PATH"
+            echo "ASC_BYPASS_KEYCHAIN=1"
+          } >> "$GITHUB_ENV"
 
       - name: Resolve version from project
         id: version
@@ -109,7 +197,7 @@ jobs:
             fi
           else
             if [[ "${{ github.event.inputs.dry_run }}" != "true" ]]; then
-              echo "::error::Branch dispatch requires dry_run=true (only tag pushes upload to ASC / create draft releases)"
+              echo "::error::Branch dispatch requires dry_run=true (only GitHub Release publishes upload to ASC)"
               exit 1
             fi
           fi
@@ -141,31 +229,22 @@ jobs:
             -A -t cert -f pkcs12 \
             -k "$KEYCHAIN_PATH"
 
-          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r keychain; do
+            [[ -n "$keychain" ]] && EXISTING_KEYCHAINS+=("$keychain")
+          done < <(security list-keychains -d user | tr -d '"' | sed 's/^[[:space:]]*//')
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
           security default-keychain -s "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign:,productsign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
           rm "$CERT_PATH"
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
 
-      - name: Install iOS App Store provisioning profile
-        env:
-          IOS_APP_STORE_PROVISIONING_PROFILE: ${{ secrets.IOS_APP_STORE_PROVISIONING_PROFILE }}
+      - name: Prepare automatic provisioning
         run: |
-          PROFILE_PATH="$RUNNER_TEMP/HealthMD-iOS-AppStore.mobileprovision"
-          echo "$IOS_APP_STORE_PROVISIONING_PROFILE" | base64 --decode > "$PROFILE_PATH"
-
-          PROFILE_PLIST="$RUNNER_TEMP/profile-content.plist"
-          security cms -D -i "$PROFILE_PATH" > "$PROFILE_PLIST"
-          UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$PROFILE_PLIST")
-          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$PROFILE_PLIST")
-
           PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$PROFILE_DIR"
-          cp "$PROFILE_PATH" "$PROFILE_DIR/$UUID.mobileprovision"
-
-          echo "PROVISION_PROFILE_NAME=$PROFILE_NAME" >> "$GITHUB_ENV"
-          echo "Installed iOS App Store profile: $PROFILE_NAME ($UUID)"
+          echo "Using Xcode automatic signing with the App Store Connect API key for the app, widgets, and watch targets."
 
       - name: Resolve Swift packages
         run: |
@@ -173,7 +252,7 @@ jobs:
             -scheme "$XCODE_SCHEME" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages"
 
-      - name: Archive iOS (Apple Distribution)
+      - name: Archive iOS (automatic signing)
         run: |
           ARCHIVE_PATH="$RUNNER_TEMP/$APP_NAME-iOS.xcarchive"
           xcodebuild archive \
@@ -182,10 +261,12 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$ARCHIVE_PATH" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROVISION_PROFILE_NAME"
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_PRIVATE_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}"
           echo "ARCHIVE_PATH=$ARCHIVE_PATH" >> "$GITHUB_ENV"
 
       - name: Export iOS .ipa (App Store)
@@ -197,18 +278,13 @@ jobs:
           <plist version="1.0">
           <dict>
             <key>method</key>
-            <string>app-store</string>
+            <string>app-store-connect</string>
             <key>teamID</key>
             <string>${{ secrets.APPLE_TEAM_ID }}</string>
             <key>signingStyle</key>
-            <string>manual</string>
+            <string>automatic</string>
             <key>signingCertificate</key>
             <string>Apple Distribution</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>${{ env.BUNDLE_ID }}</key>
-              <string>${PROVISION_PROFILE_NAME}</string>
-            </dict>
             <key>uploadSymbols</key>
             <true/>
           </dict>
@@ -219,7 +295,11 @@ jobs:
           xcodebuild -exportArchive \
             -archivePath "$ARCHIVE_PATH" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-iOS-AppStore.plist" \
-            -exportPath "$EXPORT_PATH"
+            -exportPath "$EXPORT_PATH" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_PRIVATE_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
           IPA_PATH=$(find "$EXPORT_PATH" -maxdepth 1 -name '*.ipa' | head -1)
           if [[ -z "$IPA_PATH" ]]; then
@@ -228,7 +308,7 @@ jobs:
           fi
           echo "ipa_path=$IPA_PATH" >> "$GITHUB_OUTPUT"
 
-      - name: Generate release notes from commits
+      - name: Prepare release notes
         id: notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -236,27 +316,50 @@ jobs:
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           ASC_NOTES_FILE="$RUNNER_TEMP/asc-notes.txt"
 
-          if [[ "${{ steps.meta.outputs.mode }}" == "tag" ]]; then
+          if [[ "${{ github.event_name }}" == "release" ]]; then
             TAG="${{ steps.meta.outputs.tag }}"
-            PREV_TAG=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}$" | head -1)
-            echo "Previous tag: ${PREV_TAG:-none}"
-
-            if [[ -n "$PREV_TAG" ]]; then
-              NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
-                -f tag_name="$TAG" \
-                -f previous_tag_name="$PREV_TAG" \
-                --jq .body)
-            else
-              NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
-                -f tag_name="$TAG" \
-                --jq .body)
-            fi
+            NOTES=$(jq -r '.release.body // ""' "$GITHUB_EVENT_PATH")
 
             if [[ -z "$NOTES" ]]; then
-              NOTES="Bug fixes and improvements."
+              PREV_TAG=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}$" | head -1)
+              echo "Release body is empty; generating notes from ${PREV_TAG:-first release}"
+
+              if [[ -n "$PREV_TAG" ]]; then
+                NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
+                  -f tag_name="$TAG" \
+                  -f previous_tag_name="$PREV_TAG" \
+                  --jq .body)
+              else
+                NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
+                  -f tag_name="$TAG" \
+                  --jq .body)
+              fi
+            fi
+          elif [[ "${{ steps.meta.outputs.mode }}" == "tag" ]]; then
+            TAG="${{ steps.meta.outputs.tag }}"
+            NOTES=$(gh release view "$TAG" --json body --jq '.body // ""' 2>/dev/null || true)
+
+            if [[ -z "$NOTES" ]]; then
+              PREV_TAG=$(git tag --sort=-creatordate | grep '^v' | grep -v "^${TAG}$" | head -1)
+              echo "Release body is empty or unavailable; generating notes from ${PREV_TAG:-first release}"
+
+              if [[ -n "$PREV_TAG" ]]; then
+                NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
+                  -f tag_name="$TAG" \
+                  -f previous_tag_name="$PREV_TAG" \
+                  --jq .body)
+              else
+                NOTES=$(gh api -X POST "repos/${{ github.repository }}/releases/generate-notes" \
+                  -f tag_name="$TAG" \
+                  --jq .body)
+              fi
             fi
           else
-            NOTES="[dry-run] Release notes are only generated on tag builds."
+            NOTES="[dry-run] Release notes are only generated on release/tag builds."
+          fi
+
+          if [[ -z "$NOTES" ]]; then
+            NOTES="Bug fixes and improvements."
           fi
 
           printf '%s\n' "$NOTES" > "$NOTES_FILE"
@@ -278,81 +381,303 @@ jobs:
           ASC_KEY_PATH="$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID_SECRET}.p8"
           echo "$ASC_API_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
           chmod 600 "$ASC_KEY_PATH"
-          echo "ASC_KEY_ID=$ASC_KEY_ID_SECRET" >> "$GITHUB_ENV"
-          echo "ASC_ISSUER_ID=$ASC_ISSUER_ID_SECRET" >> "$GITHUB_ENV"
-          echo "ASC_PRIVATE_KEY_PATH=$ASC_KEY_PATH" >> "$GITHUB_ENV"
-          echo "ASC_BYPASS_KEYCHAIN=1" >> "$GITHUB_ENV"
+          {
+            echo "ASC_KEY_ID=$ASC_KEY_ID_SECRET"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID_SECRET"
+            echo "ASC_PRIVATE_KEY_PATH=$ASC_KEY_PATH"
+            echo "ASC_BYPASS_KEYCHAIN=1"
+          } >> "$GITHUB_ENV"
 
       - name: Upload .ipa to App Store Connect
         id: asc_upload
         if: ${{ github.event.inputs.dry_run != 'true' }}
         run: |
-          UPLOAD_JSON=$(asc builds upload \
-            --app "$ASC_APP_ID" \
-            --ipa "${{ steps.ipa.outputs.ipa_path }}" \
-            --version "${{ steps.version.outputs.marketing_version }}" \
-            --build-number "${{ steps.version.outputs.build_number }}" \
-            --wait \
-            --poll-interval 30s)
-          echo "$UPLOAD_JSON"
-          BUILD_ID=$(printf '%s' "$UPLOAD_JSON" | python3 -c 'import sys, json; print(json.loads(sys.stdin.read().splitlines()[-1])["uploadId"])')
+          VERSION="${{ steps.version.outputs.marketing_version }}"
+          BUILD_NUMBER="${{ steps.version.outputs.build_number }}"
+
+          find_build() {
+            asc builds list \
+              --app "$ASC_APP_ID" \
+              --platform IOS \
+              --version "$VERSION" \
+              --build-number "$BUILD_NUMBER" \
+              --limit 1 \
+              --output json
+          }
+
+          BUILD_JSON=$(find_build || true)
+          BUILD_ID=$(printf '%s' "$BUILD_JSON" | python3 -c '
+          import json, sys
+          try:
+              data = json.load(sys.stdin)
+          except Exception:
+              print("")
+              raise SystemExit
+          items = data.get("data", []) if isinstance(data, dict) else []
+          print(items[0].get("id", "") if items else "")
+          ')
+          PROCESSING_STATE=$(printf '%s' "$BUILD_JSON" | python3 -c '
+          import json, sys
+          try:
+              data = json.load(sys.stdin)
+          except Exception:
+              print("")
+              raise SystemExit
+          items = data.get("data", []) if isinstance(data, dict) else []
+          print(items[0].get("attributes", {}).get("processingState", "") if items else "")
+          ')
+
+          if [[ -n "$BUILD_ID" ]]; then
+            echo "Found existing ASC build $BUILD_ID ($PROCESSING_STATE) for $VERSION/$BUILD_NUMBER; skipping upload."
+          else
+            asc builds upload \
+              --app "$ASC_APP_ID" \
+              --ipa "${{ steps.ipa.outputs.ipa_path }}" \
+              --version "$VERSION" \
+              --build-number "$BUILD_NUMBER" \
+              --wait \
+              --poll-interval 30s
+          fi
+
+          if [[ "$PROCESSING_STATE" != "VALID" ]]; then
+            asc builds wait \
+              --app "$ASC_APP_ID" \
+              --version "$VERSION" \
+              --build-number "$BUILD_NUMBER" \
+              --platform IOS \
+              --timeout 45m \
+              --poll-interval 30s \
+              --fail-on-invalid
+          fi
+
+          # Discover the processed build through the builds API. The upload operation
+          # identifier is not an App Store Connect build identifier.
+          BUILD_JSON=$(find_build)
+          BUILD_ID=$(printf '%s' "$BUILD_JSON" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          items = data.get("data", []) if isinstance(data, dict) else []
+          print(items[0].get("id", "") if items else "")
+          ')
+          PROCESSING_STATE=$(printf '%s' "$BUILD_JSON" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          items = data.get("data", []) if isinstance(data, dict) else []
+          print(items[0].get("attributes", {}).get("processingState", "") if items else "")
+          ')
+
+          if [[ -z "$BUILD_ID" || "$PROCESSING_STATE" != "VALID" ]]; then
+            echo "::error::Could not discover a valid ASC build for $VERSION/$BUILD_NUMBER"
+            exit 1
+          fi
+
           echo "build_id=$BUILD_ID" >> "$GITHUB_OUTPUT"
           asc builds update --build-id "$BUILD_ID" --uses-non-exempt-encryption=false
 
       - name: Create ASC version and submit for review
         if: ${{ github.event.inputs.dry_run != 'true' && github.event.inputs.skip_asc_submit != 'true' }}
         run: |
-          PREV_VERSION=$(asc versions list --app "$ASC_APP_ID" --platform IOS --limit 5 --output json \
+          VERSION="${{ steps.version.outputs.marketing_version }}"
+          VERSION_INFO=$(asc versions list --app "$ASC_APP_ID" --platform IOS --limit 10 --output json \
             | python3 -c '
           import sys, json
           data = json.load(sys.stdin)
           items = data.get("data", data) if isinstance(data, dict) else data
           target = "${{ steps.version.outputs.marketing_version }}"
+          target_id = ""
+          prev = ""
           for v in items:
-              vs = v.get("attributes", {}).get("versionString")
-              if vs and vs != target:
-                  print(vs)
-                  break
+              attrs = v.get("attributes", {})
+              vs = attrs.get("versionString")
+              if vs == target:
+                  target_id = v.get("id", "")
+              elif vs and not prev:
+                  prev = vs
+          print(target_id)
+          print(prev)
           ')
-          if [[ -z "$PREV_VERSION" ]]; then
-            echo "::error::Could not determine previous iOS version to copy metadata from"
-            exit 1
-          fi
-          echo "Copying metadata from previous version $PREV_VERSION"
+          VERSION_ID=$(printf '%s\n' "$VERSION_INFO" | sed -n '1p')
+          PREV_VERSION=$(printf '%s\n' "$VERSION_INFO" | sed -n '2p')
 
-          VERSION_JSON=$(asc versions create \
-            --app "$ASC_APP_ID" \
-            --version "${{ steps.version.outputs.marketing_version }}" \
-            --platform IOS \
-            --copy-metadata-from "$PREV_VERSION" \
-            --copy-fields "description,keywords,marketingUrl,promotionalText,supportUrl")
-          VERSION_ID=$(printf '%s' "$VERSION_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
-          echo "Created version $VERSION_ID"
+          if [[ -z "$VERSION_ID" ]]; then
+            if [[ -z "$PREV_VERSION" ]]; then
+              echo "::error::Could not determine previous iOS version to copy metadata from"
+              exit 1
+            fi
+            echo "Copying metadata from previous version $PREV_VERSION"
+            VERSION_JSON=$(asc versions create \
+              --app "$ASC_APP_ID" \
+              --version "$VERSION" \
+              --platform IOS \
+              --copy-metadata-from "$PREV_VERSION" \
+              --copy-fields "description,keywords,marketingUrl,promotionalText,supportUrl")
+            VERSION_ID=$(printf '%s' "$VERSION_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["id"])')
+            echo "Created version $VERSION_ID"
+          else
+            echo "Reusing existing iOS version $VERSION_ID"
+          fi
 
           asc versions attach-build \
             --version-id "$VERSION_ID" \
             --build "${{ steps.asc_upload.outputs.build_id }}"
 
-          WHATS_NEW=$(cat "${{ steps.notes.outputs.asc_notes_file }}")
-          asc localizations update \
-            --locale en-US \
-            --version "$VERSION_ID" \
-            --whats-new "$WHATS_NEW"
-
-          asc submit preflight \
+          echo "Applying canonical app-info and $VERSION metadata"
+          if [[ -n "${{ github.event.inputs.app_info }}" ]]; then
+            RESOLVED_APP_INFO="${{ github.event.inputs.app_info }}"
+          else
+            # A concurrent platform submission can leave two app info records
+            # (the live READY_FOR_DISTRIBUTION one plus an editable copy for
+            # in-flight versions). Pin the single editable record so asc does
+            # not fail closed on the ambiguity.
+            RESOLVED_APP_INFO=$(asc apps info list --app "$ASC_APP_ID" --output json | python3 -c '
+          import sys, json
+          records = json.load(sys.stdin)["data"]
+          editable = [r for r in records if r["attributes"]["state"] != "READY_FOR_DISTRIBUTION"]
+          if len(records) <= 1:
+              print("")
+          elif len(editable) == 1:
+              print(editable[0]["id"])
+          else:
+              raise SystemExit("ambiguous app infos: " + ", ".join("{}[{}]".format(r["id"], r["attributes"]["state"]) for r in records))
+          ')
+          fi
+          APP_INFO_ARGS=()
+          if [[ -n "$RESOLVED_APP_INFO" ]]; then
+            APP_INFO_ARGS=(--app-info "$RESOLVED_APP_INFO")
+            echo "Using app-info: $RESOLVED_APP_INFO"
+          fi
+          asc metadata apply \
             --app "$ASC_APP_ID" \
-            --version "${{ steps.version.outputs.marketing_version }}" \
+            --version "$VERSION" \
             --platform IOS \
-            --output text || true
+            --dir metadata \
+            --include localizations \
+            "${APP_INFO_ARGS[@]}" \
+            --output table
 
-          asc submit create \
+          IAP_VERSION_IDS=()
+          while IFS= read -r PRODUCT; do
+            IAP_ID=$(printf '%s' "$PRODUCT" | jq -r '.id')
+            PRODUCT_ID=$(printf '%s' "$PRODUCT" | jq -r '.productId')
+
+            REMOTE_IAP=$(asc iap view --id "$IAP_ID" --output json)
+            REMOTE_PRODUCT_ID=$(printf '%s' "$REMOTE_IAP" \
+              | jq -r '.data.attributes.productId // .attributes.productId // empty')
+            if [[ "$REMOTE_PRODUCT_ID" != "$PRODUCT_ID" ]]; then
+              echo "::error::IAP $IAP_ID resolved to '$REMOTE_PRODUCT_ID', expected '$PRODUCT_ID'"
+              exit 1
+            fi
+
+            IAP_VERSIONS=$(asc iap versions list \
+              --iap-id "$IAP_ID" \
+              --paginate \
+              --output json)
+            IAP_VERSION_ID=$(printf '%s' "$IAP_VERSIONS" \
+              | jq -r '[(.data // [])[] | select(.attributes.state == "PREPARE_FOR_SUBMISSION")][0].id // empty')
+
+            if [[ -z "$IAP_VERSION_ID" ]]; then
+              # A concurrent platform submission can move the shared IAP past
+              # PREPARE_FOR_SUBMISSION. Verify the canonical localizations
+              # against the waiting/approved version instead of failing.
+              echo "::notice::IAP $PRODUCT_ID has no PREPARE_FOR_SUBMISSION version; verifying existing localized metadata"
+              REFERENCE_VERSION_ID=$(printf '%s' "$IAP_VERSIONS" \
+                | jq -r '[(.data // [])[] | select(.attributes.state == "WAITING_FOR_REVIEW" or .attributes.state == "APPROVED")][0].id // empty')
+              if [[ -z "$REFERENCE_VERSION_ID" ]]; then
+                echo "::error::IAP $PRODUCT_ID has no editable or approved version to compare against"
+                exit 1
+              fi
+              REMOTE_IAP_LOCALIZATIONS=$(asc iap versions localizations list \
+                --version-id "$REFERENCE_VERSION_ID" \
+                --paginate \
+                --output json)
+              IAP_MISMATCH=0
+              while IFS= read -r EXPECTED; do
+                EXPECTED_LOCALE=$(printf '%s' "$EXPECTED" | jq -r '.locale')
+                EXPECTED_NAME=$(printf '%s' "$EXPECTED" | jq -r '.name')
+                EXPECTED_DESCRIPTION=$(printf '%s' "$EXPECTED" | jq -r '.description')
+                MATCH=$(printf '%s' "$REMOTE_IAP_LOCALIZATIONS" \
+                  | jq -r --arg locale "$EXPECTED_LOCALE" --arg name "$EXPECTED_NAME" --arg description "$EXPECTED_DESCRIPTION" \
+                    '[(.data // [])[] | select(.attributes.locale == $locale)][0] as $loc | if $loc == null then "missing" elif $loc.attributes.name != $name or $loc.attributes.description != $description then "differs" else "match" end')
+                if [[ "$MATCH" != "match" ]]; then
+                  echo "::error::IAP $PRODUCT_ID locale $EXPECTED_LOCALE metadata $MATCH on version $REFERENCE_VERSION_ID"
+                  IAP_MISMATCH=1
+                fi
+              done < <(printf '%s' "$PRODUCT" \
+                | jq -c '.localizations | to_entries[] | {
+                    locale: .key,
+                    name: .value.name,
+                    description: .value.description
+                  }')
+              if [[ "$IAP_MISMATCH" -ne 0 ]]; then
+                exit 1
+              fi
+              echo "IAP $PRODUCT_ID existing metadata matches the canonical localizations"
+              continue
+            fi
+
+            IAP_LOCALIZATIONS=$(asc iap versions localizations list \
+              --version-id "$IAP_VERSION_ID" \
+              --paginate \
+              --output json)
+            while IFS= read -r LOCALIZATION; do
+              LOCALE=$(printf '%s' "$LOCALIZATION" | jq -r '.locale')
+              NAME=$(printf '%s' "$LOCALIZATION" | jq -r '.name')
+              DESCRIPTION=$(printf '%s' "$LOCALIZATION" | jq -r '.description')
+              LOCALIZATION_ID=$(printf '%s' "$IAP_LOCALIZATIONS" \
+                | jq -r --arg locale "$LOCALE" \
+                  '[(.data // [])[] | select(.attributes.locale == $locale)][0].id // empty')
+
+              if [[ -n "$LOCALIZATION_ID" ]]; then
+                asc iap versions localizations update \
+                  --localization-id "$LOCALIZATION_ID" \
+                  --name "$NAME" \
+                  --description "$DESCRIPTION"
+              else
+                asc iap versions localizations create \
+                  --version-id "$IAP_VERSION_ID" \
+                  --locale "$LOCALE" \
+                  --name "$NAME" \
+                  --description "$DESCRIPTION"
+              fi
+            done < <(printf '%s' "$PRODUCT" \
+              | jq -c '.localizations | to_entries[] | {
+                  locale: .key,
+                  name: .value.name,
+                  description: .value.description
+                }')
+
+            IAP_VERSION_IDS+=("$IAP_VERSION_ID")
+          done < <(jq -c '.products[]' metadata/in-app-purchases.json)
+
+          asc validate \
             --app "$ASC_APP_ID" \
             --version-id "$VERSION_ID" \
-            --build "${{ steps.asc_upload.outputs.build_id }}" \
             --platform IOS \
+            --output table
+
+          SUBMISSION_JSON=$(asc review submissions-create \
+            --app "$ASC_APP_ID" \
+            --platform IOS)
+          SUBMISSION_ID=$(printf '%s' "$SUBMISSION_JSON" | python3 -c 'import sys, json; print(json.load(sys.stdin)["data"]["id"])')
+          echo "Created review submission $SUBMISSION_ID"
+
+          asc review items-add \
+            --submission "$SUBMISSION_ID" \
+            --item-type appStoreVersions \
+            --item-id "$VERSION_ID"
+
+          for IAP_VERSION_ID in "${IAP_VERSION_IDS[@]}"; do
+            asc review items-add \
+              --submission "$SUBMISSION_ID" \
+              --item-type inAppPurchaseVersions \
+              --item-id "$IAP_VERSION_ID"
+          done
+
+          asc review submissions-submit \
+            --id "$SUBMISSION_ID" \
             --confirm
 
-      - name: Upsert draft GitHub release
+      - name: Ensure GitHub release record exists
         if: ${{ github.event.inputs.dry_run != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -360,14 +685,13 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           NOTES_FILE="${{ steps.notes.outputs.notes_file }}"
 
-          # iOS doesn't attach an asset (the .ipa lives in ASC). We just ensure
-          # a draft release exists with notes, so announce.yml can promote it
-          # when the IOS submission approves. release-macos.yml may have already
-          # created the draft (with the macOS zip) — in that case, leave it alone.
+          # On release-triggered runs this release already exists and remains published.
+          # iOS doesn't attach an asset (the .ipa lives in ASC). The fallback keeps
+          # older tag/manual paths safe if they are reintroduced later.
           if gh release view "$TAG" &>/dev/null; then
             echo "Release $TAG already exists; leaving alone (notes already set, possibly with macOS zip attached)"
           else
-            echo "Creating draft release $TAG (iOS-only path)"
+            echo "Creating draft release $TAG (fallback iOS-only path)"
             gh release create "$TAG" \
               --draft \
               --title "$TAG" \
@@ -388,14 +712,15 @@ jobs:
             echo "## Submit iOS ${{ steps.meta.outputs.tag }}"
             echo ""
             echo "- **Version:** ${{ steps.version.outputs.marketing_version }} (build ${{ steps.version.outputs.build_number }})"
+            echo "- **Trigger:** ${{ steps.meta.outputs.trigger }}"
             echo "- **Dry run:** ${{ github.event.inputs.dry_run || 'false' }}"
             echo "- **Skip ASC submit:** ${{ github.event.inputs.skip_asc_submit || 'false' }}"
             echo ""
             echo "### Next steps"
-            echo "Once ASC review approves the iOS submission, the ASC webhook will fire announce.yml,"
-            echo "which promotes the GitHub release and posts to Discord (iOS skips isolated.tech)."
+            echo "Once ASC review approves the iOS submission, the ASC webhook will fire apple-announce.yml,"
+            echo "which publishes the draft release and posts to Discord; iOS skips isolated.tech."
             echo ""
             echo "### Links"
             echo "- [App Store Connect](https://appstoreconnect.apple.com/apps/$ASC_APP_ID/appstore)"
-            echo "- [Draft GitHub Release](https://github.com/${{ github.repository }}/releases/tag/${{ steps.meta.outputs.tag }})"
+            echo "- [GitHub Release](https://github.com/${{ github.repository }}/releases/tag/${{ steps.meta.outputs.tag }})"
           } >> "$GITHUB_STEP_SUMMARY"

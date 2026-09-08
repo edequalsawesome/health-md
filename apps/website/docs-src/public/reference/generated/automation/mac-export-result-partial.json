@@ -1,0 +1,35 @@
+{
+  "completedAt" : 795270896,
+  "completedDates" : [
+    795225600,
+    795312000
+  ],
+  "dailyNoteSkipCount" : 0,
+  "dailyNoteUpdateCount" : 0,
+  "destinationDisplayName" : "Synthetic Export Destination",
+  "destinationPathForDisplay" : "/Synthetic/HealthExports",
+  "externalRecordFileCount" : 1,
+  "failedDateDetails" : [
+    {
+      "date" : 795312000,
+      "errorDetails" : "Synthetic fixture: no source records were returned.",
+      "reason" : "no_health_data"
+    }
+  ],
+  "formatsPerDate" : 1,
+  "hadTerminalRangeFailure" : false,
+  "isTotalFilesWrittenAuthoritative" : false,
+  "jobID" : "A1700000-0000-4000-8000-000000000001",
+  "partialFailures" : [
+    {
+      "dataType" : "Individual entries",
+      "date" : 795312000,
+      "dateRangeDescription" : "2026-03-16",
+      "errorDescription" : "Lossless records produced no individual entries for tracked metrics: weight not selected for the daily export."
+    }
+  ],
+  "status" : "partialSuccess",
+  "successCount" : 1,
+  "totalCount" : 2,
+  "totalFilesWritten" : 2
+}

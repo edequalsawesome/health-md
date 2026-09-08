@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Encrypted API-destination credentials depend on this install's Android Keystore key. -->
+    <exclude domain="sharedpref" path="health_md_api_export_credentials.xml" />
+    <!-- Export settings can contain a user-supplied endpoint query; keep them on this device. -->
+    <exclude domain="file" path="datastore/health_md_settings.preferences_pb" />
+</full-backup-content>

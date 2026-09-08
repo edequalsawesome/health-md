@@ -1,0 +1,488 @@
+import Foundation
+import os.log
+
+/// Shared runner for export-style App Intents. Centralizes the paywall gate,
+/// vault scope handling, orchestrator call, history recording, free-export
+/// accounting, and schedule bookkeeping so each intent can stay short.
+@MainActor
+enum ExportIntentRunner {
+    enum Outcome {
+        case success(daysExported: Int, formatsPerDate: Int, dailyNoteUpdateCount: Int = 0)
+        case partial(exported: Int, total: Int, formatsPerDate: Int, dailyNoteUpdateCount: Int = 0, dailyNoteSkipCount: Int = 0, reason: String)
+        case pending(reason: String)
+        case cancelled(remainingDates: [Date]?)
+        case noVault
+        case destinationChanged
+        case paywall
+        case failure(reason: String)
+        /// A profile parameter referenced a name that no longer exists.
+        case profileNotFound(name: String)
+        /// A v2-imported profile has no locally confirmed destination yet, or
+        /// profile mode has no valid active row. Never falls back to live state.
+        case profileRequiresRebind
+    }
+
+    /// Resolution of an intent's optional profile parameter (phase 4,
+    /// decision 9): an explicit name resolves by trimmed/case-insensitive
+    /// lookup and fails closed when missing; no name uses the active profile
+    /// once any profile exists; with no profiles at all, legacy live settings
+    /// keep pre-profile behavior.
+    enum IntentProfileResolution: Equatable {
+        case profile(ExportProfile)
+        case legacySettings
+        case notFound(String)
+        case unavailable
+    }
+
+    static func resolveProfile(
+        named rawName: String?,
+        profileStore: ExportProfileStore
+    ) -> IntentProfileResolution {
+        guard profileStore.hasProfiles else { return .legacySettings }
+
+        guard let rawName,
+              !rawName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            if let active = profileStore.activeProfile {
+                return .profile(active)
+            }
+            return .unavailable
+        }
+
+        if let named = profileStore.profile(named: rawName) {
+            return .profile(named)
+        }
+        return .notFound(rawName)
+    }
+
+    private static let logger = Logger(subsystem: "com.codybontecou.healthmd", category: "ExportIntent")
+
+    struct Dependencies {
+        var refreshPurchaseStatus: () async -> Void
+        var canExport: () -> Bool
+        var trackExportBlockedByQuota: () -> Void
+        var hasVaultAccess: () -> Bool
+        var requiresVaultReselection: () -> Bool
+        var refreshVaultAccess: () -> Void
+        var withVaultAccess: (@escaping () async -> ExportOrchestrator.ExportResult) async -> ExportOrchestrator.ExportResult?
+        var targetLabel: () -> String
+        var makeSettings: () -> AdvancedExportSettings
+        /// Profile store used for parameter resolution; injectable for tests.
+        var profileStore: ExportProfileStore = ExportProfileStore()
+        /// Phase 4: profile-scoped runs build request settings from the
+        /// profile's frozen snapshot instead of live settings.
+        var makeSettingsForProfile: (ExportProfile) -> AdvancedExportSettings = { profile in
+            AdvancedExportSettings(snapshot: profile.settings, userDefaults: .standard)
+        }
+        /// Phase 4: adopt a profile's destinations (persisted vault keys +
+        /// API endpoint) before a run; call with nil to adopt the active
+        /// profile's destinations when restoring.
+        var adoptProfileDestinations: (ExportProfile?) -> Void = { _ in }
+        var restoreActiveProfileDestinations: () -> Void = { }
+        var isProfileExecutionBlocked: (UUID) -> Bool = { profileID in
+            SharedSetupV2ExecutionGate().isExecutionBlocked(profileID: profileID)
+        }
+        var exportDatesBackground: ([Date], AdvancedExportSettings) async -> ExportOrchestrator.ExportResult
+        var recordResult: (ExportOrchestrator.ExportResult, ExportSource, Date, Date, String?, String?) -> Void
+        var recordExportUse: () -> Void
+        var trackExportSucceeded: (PricingAnalyticsExportMetadata) -> Void
+        var updateScheduleLastExport: () -> Void
+        var pendingExportStore: PendingExportStoring
+        var exportNotificationScheduler: ExportNotificationScheduling
+        var now: () -> Date
+        var calendar: Calendar
+
+        static func live() -> Self {
+            let vaultManager = VaultManager()
+            let settings = AdvancedExportSettings()
+
+            return Self(
+                refreshPurchaseStatus: {
+                    await PurchaseManager.shared.refreshStatus()
+                },
+                canExport: {
+                    PurchaseManager.shared.canExport
+                },
+                trackExportBlockedByQuota: {
+                    PricingAnalyticsClient.shared.trackExportBlockedByQuota(
+                        context: .shortcut,
+                        targetType: .localFile,
+                        quotaState: PurchaseManager.shared.analyticsQuotaState
+                    )
+                },
+                hasVaultAccess: {
+                    vaultManager.hasVaultAccess
+                },
+                requiresVaultReselection: {
+                    vaultManager.requiresVaultReselection
+                },
+                refreshVaultAccess: {
+                    vaultManager.refreshVaultAccess()
+                },
+                withVaultAccess: { operation in
+                    guard let accessLease = vaultManager.beginVaultAccess() else { return nil }
+                    defer { accessLease.stop() }
+                    return await operation()
+                },
+                targetLabel: {
+                    "iPhone: \(vaultManager.vaultName)"
+                },
+                makeSettings: {
+                    settings
+                },
+                makeSettingsForProfile: { profile in
+                    AdvancedExportSettings(snapshot: profile.settings, userDefaults: .standard)
+                },
+                adoptProfileDestinations: { profile in
+                    ExportIntentRunner.adoptDestinationsForIntentRun(profile)
+                },
+                restoreActiveProfileDestinations: {
+                    let store = ExportProfileStore()
+                    ExportIntentRunner.adoptDestinationsForIntentRun(store.activeProfile)
+                },
+                exportDatesBackground: { dates, settings in
+                    await ExportOrchestrator.exportDatesBackground(
+                        dates,
+                        healthKitManager: HealthKitManager.shared,
+                        vaultManager: vaultManager,
+                        settings: settings
+                    )
+                },
+                recordResult: { result, source, dateRangeStart, dateRangeEnd, targetLabel, profileName in
+                    ExportOrchestrator.recordResult(
+                        result,
+                        source: source,
+                        dateRangeStart: dateRangeStart,
+                        dateRangeEnd: dateRangeEnd,
+                        targetLabel: targetLabel,
+                        profileName: profileName
+                    )
+                },
+                recordExportUse: {
+                    PurchaseManager.shared.recordExportUse()
+                },
+                trackExportSucceeded: { metadata in
+                    PricingAnalyticsClient.shared.trackExportSucceeded(
+                        metadata: metadata,
+                        quotaState: PurchaseManager.shared.analyticsQuotaState
+                    )
+                },
+                updateScheduleLastExport: {
+                    var schedule = SchedulingManager.shared.schedule
+                    schedule.updateLastExport()
+                    SchedulingManager.shared.schedule = schedule
+                },
+                pendingExportStore: PendingExportStore(),
+                exportNotificationScheduler: UserNotificationExportScheduler(),
+                now: Date.init,
+                calendar: .current
+            )
+        }
+    }
+
+    /// Adopts a profile's destination bindings into the persisted vault keys
+    /// and API endpoint settings so the runner's `VaultManager` (re-resolved
+    /// by `refreshVaultAccess`) and API pipeline use the profile's
+    /// destinations for this run. Mirrors `ExportProfileCoordinator` adoption.
+    static func adoptDestinationsForIntentRun(_ profile: ExportProfile?) {
+        let destinationStore = ProfileDestinationStore()
+        if let bindingID = profile?.folderVaultID {
+            VaultManager().adoptPersistedVault(
+                destinationID: bindingID,
+                from: destinationStore
+            )
+        }
+        if let profile,
+           let endpointID = profile.apiEndpointID,
+           let endpoint = destinationStore.apiEndpoint(id: endpointID) {
+            let apiSettings = APIExportSettings()
+            apiSettings.endpointURLString = endpoint.endpointURLString
+            apiSettings.bearerToken = destinationStore.token(for: endpoint.id) ?? ""
+        }
+    }
+
+    /// Convenience for intent entry points: resolves the live dependency
+    /// graph on the main actor. Kept separate from the full `run` overload so
+    /// `.live()` is never a default argument (SE-0466 default arguments are
+    /// evaluated in a nonisolated context and `live()` is main-actor-isolated).
+    static func run(
+        dates: [Date],
+        source: ExportSource = .shortcut,
+        profileName: String? = nil
+    ) async -> Outcome {
+        await run(dates: dates, source: source, profileName: profileName, dependencies: .live())
+    }
+
+    static func run(dates: [Date], source: ExportSource = .shortcut, dependencies: Dependencies) async -> Outcome {
+        await run(dates: dates, source: source, profileName: nil, dependencies: dependencies)
+    }
+
+    static func run(
+        dates: [Date],
+        source: ExportSource = .shortcut,
+        profileName: String? = nil,
+        dependencies: Dependencies
+    ) async -> Outcome {
+        guard !dates.isEmpty else {
+            return .failure(reason: "No dates to export")
+        }
+
+        // Phase 4: resolve the profile before vault access so the runner's
+        // vault manager re-resolves the profile's adopted destination.
+        let runProfile: ExportProfile?
+        switch resolveProfile(named: profileName, profileStore: dependencies.profileStore) {
+        case .legacySettings:
+            runProfile = nil
+        case .profile(let profile):
+            guard !dependencies.isProfileExecutionBlocked(profile.id) else {
+                return .profileRequiresRebind
+            }
+            runProfile = profile
+        case .notFound(let name):
+            return .profileNotFound(name: name)
+        case .unavailable:
+            return .profileRequiresRebind
+        }
+        if let runProfile {
+            dependencies.adoptProfileDestinations(runProfile)
+        }
+        defer {
+            if runProfile != nil {
+                dependencies.restoreActiveProfileDestinations()
+            }
+        }
+        let profileNameForHistory = runProfile?.name
+
+        dependencies.refreshVaultAccess()
+        guard !dependencies.requiresVaultReselection() else {
+            return .destinationChanged
+        }
+        guard dependencies.hasVaultAccess() else {
+            return .noVault
+        }
+
+        await dependencies.refreshPurchaseStatus()
+
+        guard dependencies.canExport() else {
+            dependencies.trackExportBlockedByQuota()
+            return .paywall
+        }
+
+        let settings = runProfile.map(dependencies.makeSettingsForProfile)
+            ?? dependencies.makeSettings()
+
+        // Shortcuts run without an interactive Mac peer handshake, so they keep
+        // the existing local iPhone-vault destination semantics even if the app's
+        // manual Export tab is currently set to Connected Mac.
+        guard let result = await dependencies.withVaultAccess({
+            await dependencies.exportDatesBackground(dates, settings)
+        }) else {
+            return .noVault
+        }
+
+        let sortedDates = dates.sorted()
+
+        if result.wasCancelled {
+            if result.successCount > 0 || result.dailyNoteSkipCount > 0 {
+                dependencies.recordResult(
+                    result,
+                    source,
+                    sortedDates.first!,
+                    sortedDates.last!,
+                    dependencies.targetLabel(),
+                    profileNameForHistory
+                )
+            }
+            if result.successCount > 0 {
+                dependencies.recordExportUse()
+                dependencies.trackExportSucceeded(PricingAnalyticsExportMetadata(
+                    targetType: .localFile,
+                    formatCount: settings.exportFormats.count,
+                    metricCount: settings.metricSelection.totalEnabledCount,
+                    dateRangePreset: PricingAnalyticsDateRangePreset.custom,
+                    startDate: sortedDates.first!,
+                    endDate: sortedDates.last!
+                ))
+            }
+            return .cancelled(
+                remainingDates: result.remainingDates(
+                    from: dates,
+                    calendar: dependencies.calendar
+                )
+            )
+        }
+
+        if result.successCount == 0,
+           result.dailyNoteSkipCount > 0,
+           result.didCompleteAllRequestedDates {
+            dependencies.recordResult(
+                result,
+                source,
+                sortedDates.first!,
+                sortedDates.last!,
+                dependencies.targetLabel(),
+                profileNameForHistory
+            )
+            return .partial(
+                exported: 0,
+                total: result.totalCount,
+                formatsPerDate: 0,
+                dailyNoteUpdateCount: 0,
+                dailyNoteSkipCount: result.dailyNoteSkipCount,
+                reason: "Create Note If Missing is off"
+            )
+        }
+
+        if result.successCount == 0 {
+            let reason = result.primaryFailureReason?.shortDescription ?? "Unknown error"
+            if result.primaryFailureReason == .deviceLocked {
+                let didPersistPendingRequest = await createPendingShortcutRequest(
+                    dates: dates,
+                    reason: reason,
+                    dependencies: dependencies
+                )
+                guard didPersistPendingRequest else {
+                    return .failure(reason: reason)
+                }
+                return .pending(reason: reason)
+            }
+
+            dependencies.recordResult(
+                result,
+                source,
+                sortedDates.first!,
+                sortedDates.last!,
+                dependencies.targetLabel(),
+                profileNameForHistory
+            )
+            logger.error("Shortcut export failed: \(reason)")
+            return .failure(reason: reason)
+        }
+
+        dependencies.recordResult(
+            result,
+            source,
+            sortedDates.first!,
+            sortedDates.last!,
+            dependencies.targetLabel(),
+            profileNameForHistory
+        )
+
+        dependencies.recordExportUse()
+        let metadata = PricingAnalyticsExportMetadata(
+            targetType: .localFile,
+            formatCount: settings.exportFormats.count,
+            metricCount: settings.metricSelection.totalEnabledCount,
+            dateRangePreset: PricingAnalyticsDateRangePreset.custom,
+            startDate: sortedDates.first!,
+            endDate: sortedDates.last!
+        )
+        dependencies.trackExportSucceeded(metadata)
+
+        // Only mark the schedule's lastExport when yesterday was part of this
+        // run — otherwise an arbitrary back-fill export would suppress the
+        // next scheduled run.
+        let calendar = dependencies.calendar
+        let yesterday = calendar.startOfDay(for: calendar.date(byAdding: .day, value: -1, to: dependencies.now())!)
+        if dates.contains(where: { calendar.isDate($0, inSameDayAs: yesterday) }) {
+            dependencies.updateScheduleLastExport()
+        }
+
+        if result.isFullSuccess {
+            return .success(
+                daysExported: result.successCount,
+                formatsPerDate: result.formatsPerDate,
+                dailyNoteUpdateCount: result.dailyNoteUpdateCount
+            )
+        }
+
+        let reason = result.hasDegradingPartialFailures
+            ? result.partialFailureSummary
+            : (result.primaryFailureReason?.shortDescription ?? "Some days had no data")
+        return .partial(
+            exported: result.successCount,
+            total: result.totalCount,
+            formatsPerDate: result.formatsPerDate,
+            dailyNoteUpdateCount: result.dailyNoteUpdateCount,
+            dailyNoteSkipCount: result.dailyNoteSkipCount,
+            reason: reason
+        )
+    }
+
+    private static func createPendingShortcutRequest(
+        dates: [Date],
+        reason: String,
+        dependencies: Dependencies
+    ) async -> Bool {
+        let request = PendingExportRequest(
+            dates: dates,
+            source: .shortcut,
+            notificationMetadata: ["notification": ExportNotificationType.pendingExport.rawValue],
+            calendar: dependencies.calendar
+        )
+
+        do {
+            try dependencies.pendingExportStore.upsert(request)
+        } catch {
+            logger.error("Failed to persist pending Shortcut export: \(error.localizedDescription)")
+            return false
+        }
+
+        do {
+            try await dependencies.exportNotificationScheduler.sendImmediatePendingExportNotification(for: request)
+            logger.info("Shortcut export deferred as pending: \(reason)")
+        } catch {
+            logger.error("Failed to send pending Shortcut export notification: \(error.localizedDescription)")
+        }
+        return true
+    }
+
+    /// Builds a localized dialog string for the outcome. Keeps user-facing
+    /// copy consistent across export intents.
+    static func dialog(for outcome: Outcome) -> String {
+        switch outcome {
+        case .success(let days, let formats, let dailyNotes):
+            if dailyNotes > 0 {
+                return dailyNotes == 1
+                    ? "Updated 1 daily note."
+                    : "Updated \(dailyNotes) daily notes."
+            }
+            if formats > 1 {
+                let dayWord = days == 1 ? "day" : "days"
+                return "Exported \(days) \(dayWord) × \(formats) formats of health data."
+            }
+            return days == 1
+                ? "Exported 1 day of health data."
+                : "Exported \(days) days of health data."
+        case .partial(let exported, let total, let formats, let dailyNotes, let skippedDailyNotes, let reason):
+            if skippedDailyNotes > 0 {
+                if dailyNotes == 0 {
+                    return "Skipped \(skippedDailyNotes) missing daily note(s). \(reason). No export files were created."
+                }
+                return "Updated \(dailyNotes) and skipped \(skippedDailyNotes) daily note(s). \(reason). No export files were created."
+            }
+            if dailyNotes > 0 {
+                return "Updated \(dailyNotes) of \(total) daily notes. \(reason)."
+            }
+            if formats > 1 {
+                return "Exported \(exported) of \(total) days × \(formats) formats. \(reason)."
+            }
+            return "Exported \(exported) of \(total) days. \(reason)."
+        case .pending:
+            return "Pending. Unlock your phone and tap the Health.md notification to export."
+        case .cancelled:
+            return "Export cancelled."
+        case .profileNotFound(let name):
+            return "No export profile named \(name) was found. Open Health.md to review your profiles."
+        case .profileRequiresRebind:
+            return SharedSetupV2ExecutionGate.blockedExecutionMessage
+        case .noVault:
+            return "No vault selected. Open Health.md and choose a vault first."
+        case .destinationChanged:
+            return "The saved export folder changed. Open Health.md and re-select the intended folder before exporting."
+        case .paywall:
+            return "Free export limit reached. Unlock Health.md in the app to keep exporting."
+        case .failure(let reason):
+            return "Export failed: \(reason)."
+        }
+    }
+}

@@ -1,0 +1,3021 @@
+import SwiftUI
+import UIKit
+import StoreKit
+import Combine
+import QuickLook
+import os.log
+
+struct ContentView: View {
+    private static let logger = Logger(subsystem: "com.codybontecou.healthmd", category: "Export")
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject var healthKitManager: HealthKitManager
+    @EnvironmentObject var syncService: SyncService
+    @EnvironmentObject var directCLIService: IPhoneDirectCLIService
+    @EnvironmentObject var corpusRecoveryManager: IPhoneCorpusExportRecoveryManager
+    @EnvironmentObject var sharedSetupCoordinator: SharedSetupCoordinator
+    @EnvironmentObject var advancedSettings: AdvancedExportSettings
+    @EnvironmentObject var apiExportSettings: APIExportSettings
+        @EnvironmentObject var configurationProtection: ConfigurationProtectionManager
+    @StateObject private var vaultManager = VaultManager()
+    @ObservedObject private var exportHistory = ExportHistoryManager.shared
+    @EnvironmentObject var schedulingManager: SchedulingManager
+
+    @State private var selectedTab: NavTab = .export
+    @State private var startDate = Date()
+    @State private var endDate = Date()
+    @State private var dateRangePreset: ExportDateRangePreset = .today
+    @State private var hasResolvedAllTimeRangeThisLaunch = false
+    @State private var showFolderPicker = false
+    @State private var showDestinationChangedAlert = false
+    @State private var presentFirstExportPreview = false
+    @State private var isExporting = false
+    @State private var isRequestingHealthAuthorization = false
+    @State private var exportProgress: Double = 0.0
+    @State private var exportStatusMessage = ""
+    @State private var partialExportNotice: PartialExportNotice?
+    @State private var showError = false
+    @State private var errorMessage = ""
+    @State private var errorReason: ExportFailureReason?
+    @State private var statusDismissTimer: Timer?
+    @State private var exportTask: Task<Void, Never>?
+    @State private var quickLookURL: URL?
+    @State private var quickLookTarget: ExportPresentationTarget?
+    @State private var markdownPreview: ExportedMarkdownPresentation?
+    @State private var markdownPreviewTarget: ExportPresentationTarget?
+    @State private var exportFolderBrowserTarget: ExportPresentationTarget?
+    @State private var browsedFileURL: URL?
+    @State private var showExportFolderBrowser = false
+    @State private var showExportProfiles = false
+    @State private var showClinicianReport = false
+    @State private var showMarketingMetricSelection = false
+    @State private var showMarketingFormatCustomization = false
+    @State private var showMarketingIndividualTracking = false
+    @State private var showMarketingDailyNoteInjection = false
+    @State private var showMarketingOnboarding = false
+    @AppStorage(ExportTargetSelection.storageKey) private var exportTargetSelection: ExportTargetSelection = .localIPhoneFolder
+    @State private var profileCoordinator: ExportProfileCoordinator?
+    @EnvironmentObject var externalIntegrationManager: ExternalIntegrationManager
+    @State private var activeMacExportJobID: UUID?
+    @State private var macExportPayloadSent = false
+    @State private var macExportUsesResumableCorpus = false
+    @State private var macExportWaitingForReconnect = false
+    @State private var macExportQuotaRecorded = false
+    @State private var activeMacExportStartDate: Date?
+    @State private var activeMacExportEndDate: Date?
+    @AppStorage("discordPromoDismissed") private var discordPromoDismissed = false
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @Environment(\.requestReview) private var requestReview
+
+    init() {
+        let savedDateRange = Self.initialDateRangeSelection()
+        _startDate = State(initialValue: savedDateRange.startDate)
+        _endDate = State(initialValue: savedDateRange.endDate)
+        _dateRangePreset = State(initialValue: savedDateRange.preset)
+    }
+
+    private static func initialDateRangeSelection() -> ExportDateRangeSelection {
+        #if DEBUG
+        if TestMode.isUITesting || MarketingCapture.isActive {
+            return ExportDateRangeSelection.defaultSelection()
+        }
+        #endif
+        return ExportDateRangeSelectionStore.shared.load()
+    }
+
+    private var shouldPersistDateRangeSelection: Bool {
+        #if DEBUG
+        return !TestMode.isUITesting && !MarketingCapture.isActive
+        #else
+        return true
+        #endif
+    }
+
+    var body: some View {
+        if !hasCompletedOnboarding && (!TestMode.isUITesting || TestMode.showsOnboarding) {
+            OnboardingView(
+                showFolderPicker: $showFolderPicker,
+                vaultManager: vaultManager,
+                onComplete: {
+                    HealthMdReleaseNotes.markCurrentVersionAsSeenAfterOnboarding()
+                    withOptionalMotionAnimation(AnimationTimings.smooth) {
+                        selectedTab = .export
+                        presentFirstExportPreview = true
+                        hasCompletedOnboarding = true
+                    }
+                }
+            )
+            .environmentObject(healthKitManager)
+            .sheet(isPresented: $showFolderPicker) {
+                FolderPicker { url in
+                    commitVaultFolderSelection(url)
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
+        } else {
+        ZStack {
+            // Clean minimal background
+            Color.bgPrimary.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                if !discordPromoDismissed {
+                    DiscordPromoBanner {
+                        withOptionalMotionAnimation(AnimationTimings.standard) {
+                            discordPromoDismissed = true
+                        }
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.top, Spacing.sm)
+                    .padding(.bottom, Spacing.sm)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+
+                TabView(selection: $selectedTab) {
+                    ExportTabView(
+                        healthKitManager: healthKitManager,
+                        vaultManager: vaultManager,
+                        syncService: syncService,
+                        advancedSettings: advancedSettings,
+                        apiExportSettings: apiExportSettings,
+                        externalIntegrations: ConnectedAppsFeature.isEnabled
+                            ? externalIntegrationManager
+                            : nil,
+                        exportTargetSelection: $exportTargetSelection,
+                        startDate: $startDate,
+                        endDate: $endDate,
+                        dateRangePreset: $dateRangePreset,
+                        isExporting: $isExporting,
+                        exportStatusMessage: $exportStatusMessage,
+                        showFolderPicker: $showFolderPicker,
+                        presentFirstExportPreview: $presentFirstExportPreview,
+                        canExport: canExport,
+                        onExportTapped: exportData
+                    )
+                    .tabItem {
+                        Label("Export", systemImage: "arrow.up.doc.fill")
+                    }
+                    .tag(NavTab.export)
+
+                    ScheduleTabView(
+                        vaultManager: vaultManager,
+                        advancedSettings: advancedSettings,
+                        apiExportSettings: apiExportSettings,
+                        showFolderPicker: $showFolderPicker,
+                        profileCoordinator: profileCoordinator
+                    )
+                    .environmentObject(schedulingManager)
+                    .environmentObject(healthKitManager)
+                        .tabItem {
+                            Label("Schedule", systemImage: "clock.fill")
+                        }
+                        .tag(NavTab.schedule)
+
+                    NavigationStack {
+                        SyncSettingsView()
+                    }
+                    .tabItem {
+                        Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .tag(NavTab.sync)
+
+                    SettingsTabView(
+                        vaultManager: vaultManager,
+                        advancedSettings: advancedSettings,
+                        externalIntegrationManager: externalIntegrationManager,
+                        profileCoordinator: profileCoordinator,
+                        showFolderPicker: $showFolderPicker,
+                        showExportProfiles: $showExportProfiles,
+                        showClinicianReport: $showClinicianReport
+                    )
+                    .tabItem {
+                        Label("Settings", systemImage: "gearshape.fill")
+                    }
+                    .tag(NavTab.settings)
+                }
+                .tint(Color.accent)
+                .task { ensureProfileCoordinator() }
+                .onChange(of: exportTargetSelection) { _, newValue in
+                    profileCoordinator?.userSelectedTarget(newValue)
+                }
+                .onChange(of: profileCoordinator?.activeTarget) { _, newValue in
+                    guard let newValue, newValue != exportTargetSelection else { return }
+                    exportTargetSelection = newValue
+                }
+                .onChange(of: apiExportSettings.endpointURLString) { _, _ in
+                    profileCoordinator?.apiEndpointDidChange()
+                }
+                .onChange(of: apiExportSettings.bearerToken) { _, _ in
+                    profileCoordinator?.apiEndpointDidChange()
+                }
+                .onAppear {
+                    if directCLIService.pendingPairingLink != nil { selectedTab = .sync }
+                }
+                .onChange(of: directCLIService.pendingPairingLink) { _, pairingLink in
+                    if pairingLink != nil { selectedTab = .sync }
+                }
+                .onChange(of: configurationProtection.settingsNavigationRequestID) { _, requestID in
+                    if requestID != nil { selectedTab = .settings }
+                }
+            }
+
+            // Toast notifications
+            VStack {
+                Spacer()
+
+                PartialExportNoticeToast(
+                    notice: $partialExportNotice,
+                    bottomPadding: 120,
+                    onDismiss: dismissStatus,
+                    requestHealthAuthorization: {
+                        try await healthKitManager.requestAuthorization()
+                    }
+                )
+
+                // Per-file writers publish intermediate status while a batch is still running.
+                // Keep the completion toast hidden until the whole export operation finishes.
+                if !isExporting,
+                   partialExportNotice == nil,
+                   let status = vaultManager.lastExportStatus {
+                    // Success cannot be derived from the status copy: the local
+                    // full-success status is the generated-file/data-day
+                    // description, and prefix sniffing breaks under localization.
+                    // The recorded outcome flag is authoritative; the prefixes
+                    // remain as a fallback for assignment sites not yet migrated.
+                    let isSuccess = vaultManager.lastExportStatusIsSuccess
+                        || status.starts(with: "Exported")
+                        || status.starts(with: "Updated")
+                    let presentationTarget = isSuccess
+                        ? vaultManager.lastExportPresentationTarget
+                        : nil
+                    ExportStatusBadge(
+                        status: isSuccess ? .success(status) : .error(status),
+                        onDismiss: dismissStatus,
+                        exportFileName: presentationTarget?.fileURL.lastPathComponent,
+                        onPreview: presentationTarget.map { target in
+                            { presentExportPreview(target) }
+                        },
+                        onBrowseFolder: presentationTarget.map { target in
+                            { browseExportFolder(target) }
+                        }
+                    )
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.bottom, 120)
+                }
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isExporting {
+                ManualExportActivityBanner(
+                    target: exportTargetSelection,
+                    progress: exportProgress,
+                    message: exportStatusMessage,
+                    onCancel: cancelExport
+                )
+                .padding(.horizontal, Spacing.md)
+                .padding(.top, Spacing.s2)
+                .padding(.bottom, Spacing.s1)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : AnimationTimings.standard, value: isExporting)
+        .sheet(isPresented: $showFolderPicker) {
+            FolderPicker { url in
+                configurationProtection.performConfigurationChange {
+                    commitVaultFolderSelection(url)
+                }
+            }
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showExportFolderBrowser, onDismiss: finishBrowsingExportFolder) {
+            if let target = exportFolderBrowserTarget {
+                ExportFolderBrowser(
+                    initialDirectoryURL: target.folderURL,
+                    onFileSelected: { url in
+                        browsedFileURL = url
+                        showExportFolderBrowser = false
+                    },
+                    onCancel: {
+                        showExportFolderBrowser = false
+                    }
+                )
+                .ignoresSafeArea()
+            }
+        }
+        .sheet(item: $markdownPreview, onDismiss: releaseMarkdownPreviewAccess) { presentation in
+            ExportedMarkdownViewer(target: presentation.target)
+        }
+        .quickLookPreview($quickLookURL)
+        .onChange(of: quickLookURL) { _, newURL in
+            if newURL == nil {
+                releaseQuickLookAccess()
+            }
+        }
+        .sheet(isPresented: $showExportProfiles) {
+            if let profileCoordinator {
+                NavigationStack {
+                    ExportProfilesView(coordinator: profileCoordinator)
+                }
+                // The sheet covers the app-level toast, so blocked profile
+                // mutations surface a sheet-local one that stays visible over
+                // pushed detail screens; its settings shortcut closes the
+                // sheet and routes to the protection toggle.
+                .overlay(alignment: .top) {
+                    ConfigurationProtectionToast(configurationProtection: configurationProtection)
+                        .padding(.horizontal, Spacing.md)
+                        .padding(.top, Spacing.s2)
+                }
+                .onChange(of: configurationProtection.settingsNavigationRequestID) { _, requestID in
+                    if requestID != nil {
+                        showExportProfiles = false
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showClinicianReport) {
+            ClinicianReportView(
+                healthKitManager: healthKitManager,
+                unitPreference: advancedSettings.formatCustomization.unitPreference
+            )
+        }
+        #if DEBUG
+        .sheet(isPresented: $showMarketingMetricSelection) {
+            MarketingSheetWrapper {
+                MetricSelectionView(
+                    selectionState: advancedSettings.metricSelection,
+                    healthKitManager: healthKitManager
+                )
+            }
+        }
+        .sheet(isPresented: $showMarketingFormatCustomization) {
+            MarketingSheetWrapper {
+                FormatCustomizationView(customization: advancedSettings.formatCustomization)
+            }
+        }
+        .sheet(isPresented: $showMarketingIndividualTracking) {
+            MarketingSheetWrapper {
+                IndividualTrackingView(
+                    settings: advancedSettings.individualTracking,
+                    metricSelection: advancedSettings.metricSelection,
+                    setIndividuallyTracked: { metricID, enabled in
+                        advancedSettings.setIndividuallyTracked(metricID, enabled: enabled)
+                    }
+                )
+            }
+        }
+        .sheet(isPresented: $showMarketingDailyNoteInjection) {
+            MarketingSheetWrapper {
+                DailyNoteInjectionView(
+                    settings: advancedSettings.dailyNoteInjection,
+                    metricSelection: advancedSettings.metricSelection,
+                    healthSubfolder: vaultManager.healthSubfolder
+                )
+            }
+        }
+        .sheet(isPresented: $showMarketingOnboarding) {
+            OnboardingView(
+                showFolderPicker: .constant(false),
+                vaultManager: vaultManager,
+                onComplete: {}
+            )
+            .environmentObject(healthKitManager)
+            .onReceive(NotificationCenter.default.publisher(for: MarketingCapture.dismissSheetNotification)) { _ in
+                showMarketingOnboarding = false
+            }
+        }
+        #endif
+        .geistDialog(
+            isPresented: $showDestinationChangedAlert,
+            title: Text("Export Folder Changed"),
+            message: Text("The saved folder now points to a different location. Health.md paused local exports so it won’t write somewhere you did not select. Review any duplicate or conflict in Files, then re-select the intended folder."),
+            actions: [
+                .cancel(),
+                .action("Choose Folder") { showFolderPicker = true }
+            ]
+        )
+        .geistDialog(
+            isPresented: $showError,
+            title: Text(errorReason?.alertTitle ?? ExportFailureReason.unknown.alertTitle),
+            message: Text(errorMessage),
+            actions: errorReason == .noHealthData
+                ? [
+                    .action("Done", role: .secondary),
+                    .action("Open Health App") {
+                        if let healthURL = URL(string: "x-apple-health://") {
+                            UIApplication.shared.open(healthURL)
+                        }
+                    }
+                ]
+                : [.action("OK", role: .secondary)]
+        )
+        .geistDialog(
+            isPresented: Binding(
+                get: {
+                    guard let result = schedulingManager.notificationExportResult else { return false }
+                    return !NotificationExportActivityTracker.shared.handles(result)
+                },
+                set: { if !$0 { schedulingManager.notificationExportResult = nil } }
+            ),
+            title: Text(schedulingManager.notificationExportResult?.title ?? "Export"),
+            message: schedulingManager.notificationExportResult.map { Text($0.message) },
+            actions: [
+                .action("OK", role: .secondary) {
+                    schedulingManager.notificationExportResult = nil
+                }
+            ]
+        )
+        .keepsScreenAwake(while: isExporting)
+        .onReceive(syncService.$latestMacExportMessage.compactMap { $0 }) { message in
+            handleMacExportMessage(message)
+        }
+        .onReceive(corpusRecoveryManager.$activeSnapshot) { snapshot in
+            handleCorpusRecoverySnapshot(snapshot)
+        }
+        .onAppear {
+            restoreInteractiveCorpusExportIfNeeded()
+        }
+        .onChange(of: syncService.connectionState) { _, newState in
+            handleSyncConnectionStateChange(newState)
+        }
+        .task {
+            #if DEBUG
+            if MarketingCapture.isActive {
+                vaultManager.setTestVault()
+                try? await Task.sleep(for: .milliseconds(800))
+                await runMarketingCapture()
+                return
+            }
+            #endif
+            if TestMode.isUITesting {
+                // In test mode, set vault from environment if requested
+                if TestMode.vaultSelected {
+                    vaultManager.setTestVault()
+                } else {
+                    vaultManager.clearVaultFolder()
+                }
+                if TestMode.useHealthKitExportPreviewFixtures {
+                    advancedSettings.exportFormats = [.markdown]
+                    advancedSettings.detailPolicy = .lossless
+                    advancedSettings.metricSelection.selectAll()
+                    advancedSettings.generateWeeklyRollups = true
+                    advancedSettings.generateMonthlyRollups = true
+                    advancedSettings.generateYearlyRollups = true
+                }
+                if TestMode.noExportFormats {
+                    advancedSettings.exportFormats = []
+                }
+                advancedSettings.archiveExportFiles = TestMode.archiveExports
+            }
+
+            restoreInteractiveCorpusExportIfNeeded()
+            await refreshDateRangeSelectionForOpening(isInitialLaunch: true)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            restoreInteractiveCorpusExportIfNeeded()
+            vaultManager.refreshVaultAccess()
+            Task { await refreshDateRangeSelectionForOpening() }
+        }
+        .onChange(of: dateRangePreset) { _, _ in
+            saveDateRangeSelection()
+        }
+        .onChange(of: startDate) { _, _ in
+            saveDateRangeSelection()
+        }
+        .onChange(of: endDate) { _, _ in
+            saveDateRangeSelection()
+        }
+        .healthMdReleaseNotesSheet()
+        .onDisappear {
+            statusDismissTimer?.invalidate()
+            releaseQuickLookAccess()
+            releaseMarkdownPreviewAccess()
+            releaseExportFolderBrowserAccess()
+        }
+        } // else (main app)
+    }
+
+    // MARK: - Marketing Capture
+
+    #if DEBUG
+    @MainActor
+    private func runMarketingCapture() async {
+        // Enable features so sub-screens look populated
+        advancedSettings.individualTracking.globalEnabled = true
+        advancedSettings.dailyNoteInjection.enabled = true
+        advancedSettings.exportFormats = [.markdown, .obsidianBases, .json, .csv]
+        advancedSettings.detailPolicy = .lossless
+        advancedSettings.metricSelection.selectAll()
+        advancedSettings.generateWeeklyRollups = true
+        advancedSettings.generateMonthlyRollups = true
+        advancedSettings.generateYearlyRollups = true
+        exportTargetSelection = .localIPhoneFolder
+        vaultManager.setTestVault()
+
+        let steps: [CaptureStep] = [
+            // Tab screens — capture clean state first
+            CaptureStep(name: "01-export") {
+                selectedTab = .export
+            },
+            CaptureStep(name: "05-export-formats", settle: .milliseconds(2000)) {
+                selectedTab = .export
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    NotificationCenter.default.post(
+                        name: MarketingCapture.scrollExportNotification,
+                        object: MarketingCapture.exportHealthDataAnchor
+                    )
+                }
+            },
+            CaptureStep(name: "02-schedule") {
+                selectedTab = .schedule
+            },
+            CaptureStep(name: "03-sync") {
+                let capabilities = SyncPeerCapabilities.current(platform: .macOS)
+                syncService.connectionState = .connected
+                syncService.connectedPeerName = "Test Mac"
+                syncService.remoteCapabilities = capabilities
+                syncService.macDestinationStatus = MacDestinationStatus(
+                    isConnected: true,
+                    isReadyForExports: true,
+                    destinationFolderSelected: true,
+                    folderAccessHealthy: true,
+                    destinationDisplayName: "Test Mac",
+                    destinationPathForDisplay: "/Users/cody/Health",
+                    lastError: nil,
+                    activeJobID: nil,
+                    capabilities: capabilities
+                )
+                selectedTab = .sync
+            },
+            CaptureStep(name: "04-settings") {
+                selectedTab = .settings
+            },
+
+            // Metric Selection (standalone sheet)
+            CaptureStep(name: "06-metric-selection", settle: .milliseconds(2000)) {
+                showMarketingMetricSelection = true
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                showMarketingMetricSelection = false
+            },
+
+            // Format Customization (standalone sheet)
+            CaptureStep(name: "07-format-customization", settle: .milliseconds(2000)) {
+                showMarketingFormatCustomization = true
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                showMarketingFormatCustomization = false
+            },
+
+            // Individual Tracking (standalone sheet)
+            CaptureStep(name: "08-individual-tracking", settle: .milliseconds(2000)) {
+                showMarketingIndividualTracking = true
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                showMarketingIndividualTracking = false
+            },
+
+            // Export Preview (sheet backed by deterministic in-app fixtures)
+            CaptureStep(name: "10-export-preview", settle: .milliseconds(5000)) {
+                MarketingCapture.pendingAdvancedSubscreen = .exportPreview
+                selectedTab = .export
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                MarketingCapture.pendingAdvancedSubscreen = nil
+            },
+
+            // Daily Note Injection (standalone sheet)
+            CaptureStep(name: "09-daily-note-injection", settle: .milliseconds(2000)) {
+                showMarketingDailyNoteInjection = true
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                showMarketingDailyNoteInjection = false
+            },
+
+            // Onboarding (welcome step)
+            CaptureStep(name: "12-onboarding", settle: .milliseconds(2200)) {
+                showMarketingOnboarding = true
+            } cleanup: {
+                NotificationCenter.default.post(name: MarketingCapture.dismissSheetNotification, object: nil)
+                showMarketingOnboarding = false
+            },
+        ]
+
+        await MarketingCaptureCoordinator.shared.run(steps: steps)
+    }
+    #endif
+
+    // MARK: - Computed Properties
+
+    private var canExport: Bool {
+        ExportTargetReadiness.canExport(
+            isHealthKitAuthorized: healthKitManager.isAuthorized,
+            hasSelectedFormat: !advancedSettings.exportFormats.isEmpty,
+            dailyNotesOnlyModeEnabled: advancedSettings.dailyNotesOnlyModeEnabled,
+            target: exportTargetSelection,
+            hasLocalFolder: vaultManager.vaultURL != nil || vaultManager.requiresVaultReselection,
+            canExportToConnectedMac: canExportToConnectedMacWithCurrentSettings,
+            apiEndpointConfigured: apiExportSettings.isConfigured
+        )
+    }
+
+    private var canExportToConnectedMacWithCurrentSettings: Bool {
+        syncService.canExportToConnectedMac(requiring: advancedSettings)
+    }
+
+    // MARK: - Date Range Persistence
+
+    /// Restores the persisted date-range selection when the app opens.
+    ///
+    /// Only the initial launch restore (`isInitialLaunch: true`) may resolve
+    /// All Time with a full-history HealthKit query, and at most once per
+    /// launch. Foreground re-activations reuse the persisted absolute range
+    /// so a crashed All Time export cannot re-arm heavy launch work on every
+    /// relaunch.
+    @MainActor
+    private func refreshDateRangeSelectionForOpening(isInitialLaunch: Bool = false) async {
+        guard shouldPersistDateRangeSelection else { return }
+
+        let store = ExportDateRangeSelectionStore.shared
+        // A leftover in-flight marker means the previous run ended without a
+        // terminal export path (crash, kill, force quit). Consume it once per
+        // launch; a fresh process cannot have an export in flight yet.
+        let hadInterruptedInteractiveExport = isInitialLaunch
+            && store.consumeInterruptedInteractiveExportMarker()
+        let persisted = store.load()
+        let selection = ExportDateRangeLaunchPolicy.selectionToRestore(
+            persisted: persisted,
+            hadInterruptedInteractiveExport: hadInterruptedInteractiveExport,
+            resolvesAllTimeRange: isInitialLaunch
+        )
+
+        dateRangePreset = selection.preset
+        startDate = selection.startDate
+        endDate = selection.endDate
+
+        // All Time always extends through the present; a warm foreground
+        // activation across midnight must not restore a stale end date that
+        // would silently truncate the export range.
+        if let refreshed = ExportDateRangeLaunchPolicy.selectionWithAllTimeEndDateRefreshed(
+            selection
+        ) {
+            endDate = refreshed.endDate
+        }
+
+        guard isInitialLaunch,
+              !hasResolvedAllTimeRangeThisLaunch,
+              selection.preset == .allTime,
+              healthKitManager.isAuthorized else {
+            return
+        }
+
+        hasResolvedAllTimeRangeThisLaunch = true
+
+        guard let earliestDate = await healthKitManager.findEarliestHealthDataDate() else {
+            return
+        }
+
+        guard dateRangePreset == .allTime,
+              let range = ExportDateRangePreset.allTime.resolvedRange(
+                currentStartDate: startDate,
+                currentEndDate: endDate,
+                allTimeStartDate: earliestDate,
+                allTimeEndDate: Date()
+              ) else {
+            return
+        }
+
+        startDate = range.startDate
+        endDate = range.endDate
+    }
+
+    private func saveDateRangeSelection() {
+        guard shouldPersistDateRangeSelection else { return }
+        ExportDateRangeSelectionStore.shared.save(
+            preset: dateRangePreset,
+            startDate: startDate,
+            endDate: endDate
+        )
+    }
+
+    // MARK: - Status Helpers
+
+    private func startStatusDismissTimer() {
+        statusDismissTimer?.invalidate()
+        let status = vaultManager.lastExportStatus ?? ""
+        let isSuccess = vaultManager.lastExportStatusIsSuccess
+            || status.starts(with: "Exported")
+            || status.starts(with: "Updated")
+        let hasExportActions = vaultManager.lastExportPresentationTarget != nil && isSuccess
+        guard !hasExportActions else { return }
+
+        statusDismissTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: false) { _ in
+            dismissStatus()
+        }
+    }
+
+    private func withOptionalMotionAnimation(_ animation: Animation, _ updates: () -> Void) {
+        if reduceMotion {
+            updates()
+        } else {
+            withAnimation(animation, updates)
+        }
+    }
+
+    private func dismissStatus() {
+        partialExportNotice = nil
+        vaultManager.lastExportStatus = nil
+        vaultManager.clearLastExportPresentationTarget()
+        statusDismissTimer?.invalidate()
+    }
+
+    private func presentExportPreview(_ target: ExportPresentationTarget) {
+        statusDismissTimer?.invalidate()
+        releaseQuickLookAccess()
+        releaseMarkdownPreviewAccess()
+
+        guard vaultManager.startAccessingExportPresentationTarget(target) else {
+            presentExportPresentationError(
+                "Health.md can’t access the exported file. Re-select the export folder and try again."
+            )
+            return
+        }
+        guard FileManager.default.fileExists(atPath: target.fileURL.path) else {
+            vaultManager.stopAccessingExportPresentationTarget(target)
+            presentExportPresentationError(
+                "The exported file is no longer available at its original location."
+            )
+            return
+        }
+
+        switch ExportFilePreviewRoute.route(for: target.fileURL) {
+        case .inAppMarkdown:
+            markdownPreviewTarget = target
+            markdownPreview = ExportedMarkdownPresentation(target: target)
+        case .quickLook:
+            quickLookTarget = target
+            quickLookURL = target.fileURL
+        }
+    }
+
+    private func browseExportFolder(_ target: ExportPresentationTarget) {
+        statusDismissTimer?.invalidate()
+        releaseExportFolderBrowserAccess()
+
+        guard vaultManager.startAccessingExportPresentationTarget(target) else {
+            presentExportPresentationError(
+                "Health.md can’t access the export folder. Re-select it and try again."
+            )
+            return
+        }
+        guard FileManager.default.fileExists(atPath: target.folderURL.path) else {
+            vaultManager.stopAccessingExportPresentationTarget(target)
+            presentExportPresentationError(
+                "The export folder is no longer available at its original location."
+            )
+            return
+        }
+
+        browsedFileURL = nil
+        exportFolderBrowserTarget = target
+        showExportFolderBrowser = true
+    }
+
+    private func finishBrowsingExportFolder() {
+        releaseExportFolderBrowserAccess()
+        guard let browsedFileURL else { return }
+        self.browsedFileURL = nil
+
+        let selectedTarget = ExportPresentationTarget(
+            fileURL: browsedFileURL,
+            securityScopedRootURL: browsedFileURL
+        )
+        DispatchQueue.main.async {
+            presentExportPreview(selectedTarget)
+        }
+    }
+
+    private func releaseQuickLookAccess() {
+        guard let target = quickLookTarget else { return }
+        vaultManager.stopAccessingExportPresentationTarget(target)
+        quickLookTarget = nil
+    }
+
+    private func releaseMarkdownPreviewAccess() {
+        guard let target = markdownPreviewTarget else { return }
+        vaultManager.stopAccessingExportPresentationTarget(target)
+        markdownPreviewTarget = nil
+        markdownPreview = nil
+    }
+
+    private func releaseExportFolderBrowserAccess() {
+        guard let target = exportFolderBrowserTarget else { return }
+        vaultManager.stopAccessingExportPresentationTarget(target)
+        exportFolderBrowserTarget = nil
+    }
+
+    private func presentExportPresentationError(_ message: String) {
+        errorReason = nil
+        errorMessage = message
+        showError = true
+    }
+
+    private var currentExportTargetType: PricingAnalyticsExportTargetType {
+        switch exportTargetSelection {
+        case .localIPhoneFolder:
+            return .localFile
+        case .connectedMac:
+            return .connectedMac
+        case .apiEndpoint:
+            return .apiEndpoint
+        }
+    }
+
+    private func trackSuccessfulExport(
+        targetType: PricingAnalyticsExportTargetType,
+        startDate: Date,
+        endDate: Date
+    ) {
+        let metadata = PricingAnalyticsExportMetadata(
+            targetType: targetType,
+            formatCount: advancedSettings.exportFormats.count,
+            metricCount: advancedSettings.metricSelection.totalEnabledCount,
+            dateRangePreset: dateRangePreset,
+            startDate: startDate,
+            endDate: endDate
+        )
+        PricingAnalyticsClient.shared.trackExportSucceeded(
+            metadata: metadata,
+            quotaState: PurchaseManager.shared.analyticsQuotaState
+        )
+    }
+
+    // MARK: - Auto-Sync
+
+    private func autoSyncDates(_ dates: [Date]) async {
+        var records: [HealthData] = []
+        await HealthKitQueryExecutionController.withController {
+            for date in dates {
+                do {
+                    let data = try await healthKitManager.fetchHealthData(for: date)
+                    if data.hasAnyData {
+                        records.append(data)
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    let descriptor = HealthKitSafeLogging.failureDescriptor(
+                        operation: "autoSyncFetch",
+                        error: error as NSError
+                    )
+                    Self.logger.warning("Auto-sync HealthKit fetch failed: \(descriptor, privacy: .public)")
+                }
+            }
+        }
+        guard !records.isEmpty else { return }
+
+        let payload = SyncPayload(
+            deviceName: UIDevice.current.name,
+            syncTimestamp: Date(),
+            healthRecords: records
+        )
+        syncService.sendLargePayload(.healthData(payload))
+    }
+
+    // MARK: - Export
+
+    /// Saves every picker result through the profile coordinator, keeping the
+    /// live vault and active profile row on one commit path during onboarding
+    /// and in the main app. Synchronous initialization closes the brief launch
+    /// race and also preserves a new selection when onboarding is replayed with
+    /// existing profile rows (issue #150).
+    private func commitVaultFolderSelection(_ url: URL) {
+        ensureProfileCoordinator().selectVaultFolder(url)
+    }
+
+    /// Lazily builds the export-profile coordinator. Bootstrapping synthesizes
+    /// the migration Default profile (bound to the current settings, vault, and
+    /// API endpoint) on first profile-mode use and activates the persisted
+    /// active profile thereafter.
+    @discardableResult
+    private func ensureProfileCoordinator() -> ExportProfileCoordinator {
+        if let profileCoordinator { return profileCoordinator }
+        let coordinator = ExportProfileCoordinator(
+            profileStore: ExportProfileStore(),
+            destinationStore: ProfileDestinationStore(),
+            scheduledEntryStore: ScheduledExportEntryStore(),
+            settings: advancedSettings,
+            vaultManager: vaultManager,
+            apiExportSettings: apiExportSettings,
+            initialTarget: exportTargetSelection
+        )
+        profileCoordinator = coordinator
+        // The Shared Setup v2 review flow runs above this view; register the
+        // single production instance so its injected confirmation closures
+        // can reach the verified rebind paths (weak — no lifetime impact, and
+        // a missing registration keeps every confirmation fail-closed).
+        SharedSetupV2ExportProfileBridge.register(coordinator)
+        return coordinator
+    }
+
+    private func cancelExport() {
+        if let jobID = activeMacExportJobID,
+           corpusRecoveryManager.journal(jobID: jobID) != nil {
+            exportStatusMessage = "Cancelling durable Mac export…"
+            Task {
+                _ = await corpusRecoveryManager.cancel(jobID: jobID)
+                guard activeMacExportJobID == jobID else { return }
+                isExporting = false
+                exportProgress = 0
+                reconcileDurableExportExecutionAssertion()
+                resetMacExportState()
+            }
+            return
+        }
+        if let jobID = activeMacExportJobID, macExportPayloadSent {
+            syncService.send(.macExportCancel(jobID: jobID))
+            exportTask?.cancel()
+            exportStatusMessage = "Cancelling Mac export…"
+            return
+        }
+
+        exportTask?.cancel()
+    }
+
+    private func exportData() {
+        // Persist any in-flight profile edits before freezing the request.
+        let profiles = ensureProfileCoordinator()
+        profiles.flushEdits()
+        guard !profiles.isActiveProfileExecutionBlocked else {
+            presentExportConfigurationError(
+                SharedSetupV2ExecutionGate.blockedExecutionMessage
+            )
+            return
+        }
+
+        // Durable work outlives this view and even the app process. Repeated
+        // taps should focus that immutable export, not create a competing job.
+        if restoreInteractiveCorpusExportIfNeeded() { return }
+
+        partialExportNotice = nil
+        statusDismissTimer?.invalidate()
+        vaultManager.clearLastExportPresentationTarget()
+
+        // The primary export action stays available so an incomplete setup can
+        // lead the user directly to its missing step instead of appearing broken.
+        guard healthKitManager.isAuthorized else {
+            configurationProtection.performConfigurationChange {
+                requestHealthAuthorizationForExport()
+            }
+            return
+        }
+
+        if advancedSettings.dailyNotesOnlyModeEnabled && exportTargetSelection == .apiEndpoint {
+            presentExportConfigurationError("Daily Notes Only requires a Local Folder or Connected Mac destination. Turn it off to export to an API endpoint.")
+            return
+        }
+
+        guard advancedSettings.hasFileDestinationOutput else {
+            presentExportConfigurationError("Select at least one export format, or enable Daily Notes Only.")
+            return
+        }
+
+        if exportTargetSelection == .localIPhoneFolder {
+            vaultManager.refreshVaultAccess()
+            if vaultManager.requiresVaultReselection {
+                configurationProtection.performConfigurationChange {
+                    showDestinationChangedAlert = true
+                }
+                return
+            }
+        }
+
+        switch exportTargetSelection {
+        case .localIPhoneFolder:
+            guard vaultManager.vaultURL != nil else {
+                exportStatusMessage = vaultManager.hasSavedVaultFolder
+                    ? "Reconnect or re-select the export folder."
+                    : "Choose a folder before exporting."
+                configurationProtection.performConfigurationChange {
+                    showFolderPicker = true
+                }
+                return
+            }
+        case .connectedMac:
+            guard canExportToConnectedMacWithCurrentSettings else {
+                presentExportConfigurationError(syncService.macExportReadinessMessage(requiring: advancedSettings))
+                return
+            }
+        case .apiEndpoint:
+            guard apiExportSettings.isConfigured else {
+                presentExportConfigurationError("Configure a valid API endpoint before exporting.")
+                return
+            }
+        }
+
+        // In UI test mode, simulate export only after the same configuration
+        // preflight checks that a release build performs.
+        if TestMode.isUITesting {
+            simulateTestExport()
+            return
+        }
+
+        switch exportTargetSelection {
+        case .localIPhoneFolder:
+            exportLocalData()
+        case .connectedMac:
+            exportDataToConnectedMac()
+        case .apiEndpoint:
+            exportDataToAPIEndpoint()
+        }
+    }
+
+    private func requestHealthAuthorizationForExport() {
+        guard !isRequestingHealthAuthorization else { return }
+
+        isRequestingHealthAuthorization = true
+        exportStatusMessage = "Connect Apple Health to continue."
+
+        Task {
+            do {
+                let outcome = try await healthKitManager.requestAuthorization()
+                isRequestingHealthAuthorization = false
+
+                guard outcome != .unavailable, healthKitManager.isAuthorized else {
+                    presentExportConfigurationError("Apple Health data is not available on this device.")
+                    return
+                }
+
+                // Continue the original action after the HealthKit sheet closes.
+                exportData()
+            } catch {
+                isRequestingHealthAuthorization = false
+                presentExportConfigurationError(
+                    "Apple Health access could not be requested. Please try again or review Health permissions in the Health app."
+                )
+            }
+        }
+    }
+
+    private func presentExportConfigurationError(_ message: String) {
+        exportStatusMessage = message
+        errorReason = nil
+        errorMessage = message
+        showError = true
+    }
+
+    private func presentExportFailure(
+        _ reason: ExportFailureReason,
+        detail: FailedDateDetail? = nil
+    ) {
+        errorReason = reason
+        errorMessage = detail?.detailedMessage ?? reason.detailedDescription
+        showError = true
+    }
+
+    // MARK: - Interactive Export Lifecycle Marker
+
+    /// The marker is launch state, so it follows the same UI-testing and
+    /// marketing-capture guards as date-range persistence itself.
+    private func markInteractiveExportBegan() {
+        guard shouldPersistDateRangeSelection else { return }
+        ExportDateRangeSelectionStore.shared.markInteractiveExportBegan()
+    }
+
+    private func markInteractiveExportEnded() {
+        guard shouldPersistDateRangeSelection else { return }
+        ExportDateRangeSelectionStore.shared.markInteractiveExportEnded()
+    }
+
+    private func exportLocalData() {
+        // Set synchronously before any export work starts so a crash, kill, or
+        // force quit mid-export leaves it armed for the next launch's
+        // interrupted-restore downgrade. Cleared in the defer below on every
+        // terminal path (success, failure, cancellation).
+        markInteractiveExportBegan()
+        isExporting = true
+        exportProgress = 0.0
+        exportStatusMessage = ""
+        statusDismissTimer?.invalidate()
+
+        exportTask = Task {
+            defer {
+                markInteractiveExportEnded()
+                isExporting = false
+                exportProgress = 0.0
+                exportTask = nil
+            }
+
+            let dateRange = effectiveExportDateRange()
+            startDate = dateRange.startDate
+            endDate = dateRange.endDate
+            let frozenTimeZone = advancedSettings.exportTimeZoneOverride ?? .current
+            advancedSettings.exportTimeZoneOverride = frozenTimeZone
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = frozenTimeZone
+            let dates = ExportOrchestrator.dateRange(
+                from: dateRange.startDate,
+                to: dateRange.endDate,
+                calendar: calendar
+            )
+            let externalIntegrations: ExternalIntegrationDailyRecordProviding? = ConnectedAppsFeature.isEnabled ? externalIntegrationManager : nil
+
+            let result = await ExportOrchestrator.exportDates(
+                dates,
+                healthKitManager: healthKitManager,
+                vaultManager: vaultManager,
+                settings: advancedSettings,
+                externalIntegrations: externalIntegrations,
+                onProgress: { current, total, dateStr in
+                    exportStatusMessage = "Exporting \(dateStr)... (\(current)/\(total))"
+                    exportProgress = Double(current) / Double(total)
+                }
+            )
+
+            let normalizedStartDate = dates.first ?? dateRange.startDate
+            let normalizedEndDate = dates.last ?? dateRange.endDate
+
+            ExportOrchestrator.recordResult(
+                result,
+                source: .manual,
+                dateRangeStart: normalizedStartDate,
+                dateRangeEnd: normalizedEndDate
+            )
+
+            // Count this as one export action against the free quota.
+            if result.successCount > 0 {
+                PurchaseManager.shared.recordExportUse()
+                trackSuccessfulExport(
+                    targetType: .localFile,
+                    startDate: normalizedStartDate,
+                    endDate: normalizedEndDate
+                )
+            }
+
+            if result.wasCancelled {
+                if advancedSettings.dailyNotesOnlyModeEnabled {
+                    exportStatusMessage = result.dailyNoteUpdateCount > 0
+                        ? "Daily note update stopped — \(result.dailyNoteUpdateCount) of \(result.totalCount) notes updated"
+                        : "Daily note update cancelled"
+                    vaultManager.lastExportStatus = exportStatusMessage
+                } else if result.isPartialSuccess {
+                    exportStatusMessage = "\(String(localized: "Export cancelled")) · \(result.localizedGeneratedFileAndDataDayDescription)"
+                    vaultManager.lastExportStatus = exportStatusMessage
+                } else {
+                    exportStatusMessage = String(localized: "Export cancelled", comment: "Export was cancelled")
+                    vaultManager.lastExportStatus = String(localized: "Export cancelled", comment: "Export was cancelled")
+                }
+                startStatusDismissTimer()
+            } else if result.isFullSuccess {
+                // An informational omission (for example a WorkoutKit plan this
+                // device cannot decode) keeps the full-success status; surface
+                // it as a note rather than letting it pass unnoticed.
+                let noteSuffix = result.localizedInformationalNoteSummary.map { " \($0)" } ?? ""
+                if advancedSettings.dailyNotesOnlyModeEnabled {
+                    exportStatusMessage = "Updated \(result.dailyNoteUpdateCount) daily note\(result.dailyNoteUpdateCount == 1 ? "" : "s")"
+                    vaultManager.recordSuccessfulExportStatus(exportStatusMessage)
+                } else if result.formatsPerDate > 1 || result.rollupFileCount > 0 || result.archiveCount > 0 {
+                    exportStatusMessage = "\(result.localizedGeneratedFileAndDataDayDescription) (\(result.fileBreakdownDescription))\(noteSuffix)"
+                    vaultManager.recordSuccessfulExportStatus(result.localizedGeneratedFileAndDataDayDescription)
+                } else {
+                    exportStatusMessage = result.localizedGeneratedFileAndDataDayDescription + noteSuffix
+                    vaultManager.recordSuccessfulExportStatus(result.localizedGeneratedFileAndDataDayDescription)
+                }
+                startStatusDismissTimer()
+
+                if ReviewManager.shared.recordSuccessfulExport() {
+                    ReviewManager.shared.didRequestReview()
+                    requestReview()
+                }
+            } else if result.isPartialSuccess {
+                let isCompletedDailyNoteSkip = advancedSettings.dailyNotesOnlyModeEnabled
+                    && result.dailyNoteSkipCount > 0
+                    && result.didCompleteAllRequestedDates
+                if !isCompletedDailyNoteSkip {
+                    partialExportNotice = PartialExportNotice(result: result)
+                }
+                let warning = result.hasDegradingPartialFailures ? result.partialFailureSummary : nil
+                let failedDatesStr = result.failedDateDetails.map { $0.dateString }.joined(separator: ", ")
+                let suffix = warning ?? "Failed: \(failedDatesStr)"
+                if isCompletedDailyNoteSkip {
+                    exportStatusMessage = "Updated \(result.dailyNoteUpdateCount) and skipped \(result.dailyNoteSkipCount) missing daily notes. No export files were created."
+                    vaultManager.lastExportStatus = "Daily notes: \(result.dailyNoteUpdateCount) updated, \(result.dailyNoteSkipCount) skipped"
+                    startStatusDismissTimer()
+                } else if advancedSettings.dailyNotesOnlyModeEnabled {
+                    exportStatusMessage = "Updated \(result.dailyNoteUpdateCount)/\(result.totalCount) daily notes. \(suffix)"
+                    vaultManager.lastExportStatus = "Partial daily note update: \(result.dailyNoteUpdateCount)/\(result.totalCount)"
+                } else if result.formatsPerDate > 1 || result.rollupFileCount > 0 || result.archiveCount > 0 {
+                    exportStatusMessage = "\(result.localizedGeneratedFileAndDataDayDescription) (\(result.fileBreakdownDescription)). \(suffix)"
+                    vaultManager.lastExportStatus = result.localizedGeneratedFileAndDataDayDescription
+                } else {
+                    exportStatusMessage = "\(result.localizedGeneratedFileAndDataDayDescription). \(suffix)"
+                    vaultManager.lastExportStatus = exportStatusMessage
+                }
+            } else {
+                let primaryReason = result.primaryFailureReason ?? .unknown
+                exportStatusMessage = advancedSettings.dailyNotesOnlyModeEnabled
+                    ? "No daily notes were updated"
+                    : "Export failed: \(primaryReason.shortDescription)"
+                vaultManager.lastExportStatus = primaryReason.shortDescription
+                presentExportFailure(
+                    primaryReason,
+                    detail: result.failedDateDetails.first
+                )
+            }
+        }
+    }
+
+    private func exportDataToAPIEndpoint() {
+        guard let apiDestination = apiExportSettings.destinationSnapshot else {
+            presentExportConfigurationError("Configure a valid API endpoint before exporting.")
+            return
+        }
+
+        isExporting = true
+        exportProgress = 0.0
+        exportStatusMessage = "Preparing API export…"
+        statusDismissTimer?.invalidate()
+
+        exportTask = Task {
+            defer {
+                isExporting = false
+                exportProgress = 0.0
+                exportTask = nil
+            }
+
+            let dateRange = effectiveExportDateRange()
+            startDate = dateRange.startDate
+            endDate = dateRange.endDate
+            let frozenTimeZone = advancedSettings.exportTimeZoneOverride ?? .current
+            advancedSettings.exportTimeZoneOverride = frozenTimeZone
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = frozenTimeZone
+            let dates = ExportOrchestrator.dateRange(
+                from: dateRange.startDate,
+                to: dateRange.endDate,
+                calendar: calendar
+            )
+            let normalizedStartDate = dates.first ?? dateRange.startDate
+            let normalizedEndDate = dates.last ?? dateRange.endDate
+            let totalDays = dates.count
+            let externalIntegrations: ExternalIntegrationDailyRecordProviding? = ConnectedAppsFeature.isEnabled ? externalIntegrationManager : nil
+
+            // Large ranges are uploaded in bounded sequential batches by
+            // APIEndpointExportRunner (see defaultMaxBatchDaySpan) so a long
+            // history export can't build one oversized request. Progress is
+            // still reported per date across the whole run, regardless of
+            // how many batches that ends up being.
+            let result = await APIEndpointExportRunner.export(
+                dates: dates,
+                healthKitManager: healthKitManager,
+                settings: advancedSettings,
+                destination: apiDestination,
+                externalIntegrations: externalIntegrations,
+                onProgress: { completed, total in
+                    let clampedTotal = max(total, 1)
+                    if completed < clampedTotal {
+                        exportStatusMessage = "Preparing \(completed + 1)/\(clampedTotal) for API…"
+                    } else {
+                        exportStatusMessage = "Uploading to API…"
+                    }
+                    exportProgress = Double(completed) / Double(clampedTotal) * 0.85
+                }
+            )
+
+            ExportOrchestrator.recordResult(
+                result,
+                source: .manual,
+                dateRangeStart: normalizedStartDate,
+                dateRangeEnd: normalizedEndDate,
+                targetLabel: apiDestination.displayName,
+                exportTarget: .apiEndpoint,
+                fileCount: 0
+            )
+
+            if result.successCount > 0 {
+                PurchaseManager.shared.recordExportUse()
+                trackSuccessfulExport(
+                    targetType: .apiEndpoint,
+                    startDate: normalizedStartDate,
+                    endDate: normalizedEndDate
+                )
+            }
+
+            let providerRecordDescription = result.externalRecordFileCount == 0
+                ? ""
+                : " + \(result.externalRecordFileCount) provider record\(result.externalRecordFileCount == 1 ? "" : "s")"
+
+            if result.wasCancelled {
+                exportStatusMessage = result.successCount == 0
+                    ? "API export cancelled"
+                    : "API export stopped — uploaded \(result.successCount)/\(totalDays) days"
+                vaultManager.lastExportStatus = exportStatusMessage
+                startStatusDismissTimer()
+            } else if result.isFullSuccess {
+                exportStatusMessage = "Uploaded \(result.successCount) day\(result.successCount == 1 ? "" : "s")\(providerRecordDescription) to API"
+                vaultManager.lastExportStatus = "API export complete"
+                startStatusDismissTimer()
+
+                if ReviewManager.shared.recordSuccessfulExport() {
+                    ReviewManager.shared.didRequestReview()
+                    requestReview()
+                }
+            } else if result.isPartialSuccess {
+                partialExportNotice = PartialExportNotice(result: result)
+                let warning = result.hasDegradingPartialFailures ? result.partialFailureSummary : nil
+                let failedDatesStr = result.failedDateDetails.map { $0.dateString }.joined(separator: ", ")
+                let suffix = warning ?? "Failed: \(failedDatesStr)"
+                exportStatusMessage = "Uploaded \(result.successCount)/\(totalDays) days\(providerRecordDescription) to API. \(suffix)"
+                vaultManager.lastExportStatus = "API partial export: \(result.successCount)/\(totalDays) days uploaded"
+            } else {
+                let primaryReason = result.primaryFailureReason ?? .unknown
+                exportStatusMessage = "API export failed: \(primaryReason.shortDescription)"
+                vaultManager.lastExportStatus = "API export failed"
+                presentExportFailure(
+                    primaryReason,
+                    detail: result.failedDateDetails.first
+                )
+            }
+        }
+    }
+
+    private func apiExportFailureReason(for error: HealthKitManager.HealthKitError) -> ExportFailureReason {
+        switch error {
+        case .dataProtectedWhileLocked:
+            return .deviceLocked
+        case .notAuthorized, .dataNotAvailable, .medicationAuthorizationUnsupported,
+             .visionAuthorizationUnsupported:
+            return .healthKitError
+        }
+    }
+
+    private func exportDataToConnectedMac() {
+        guard canExportToConnectedMacWithCurrentSettings else {
+            presentExportConfigurationError(syncService.macExportReadinessMessage(requiring: advancedSettings))
+            return
+        }
+
+        let jobID = UUID()
+        activeMacExportJobID = jobID
+        activeMacExportStartDate = nil
+        activeMacExportEndDate = nil
+        macExportPayloadSent = false
+        macExportUsesResumableCorpus = false
+        macExportWaitingForReconnect = false
+        macExportQuotaRecorded = false
+        isExporting = true
+        exportProgress = 0.0
+        exportStatusMessage = "Preparing Mac export…"
+        syncService.isSyncing = true
+        statusDismissTimer?.invalidate()
+
+        exportTask = Task {
+            externalIntegrationManager.beginExportAction()
+            defer { externalIntegrationManager.endExportAction() }
+            do {
+                let destinationName = syncService.macDestinationStatus?.destinationDisplayName
+                    ?? syncService.connectedPeerName
+                    ?? "Mac"
+                let dateFormatter = DateFormatter()
+                dateFormatter.dateFormat = "yyyy-MM-dd"
+                let providerTimeZone = advancedSettings.exportTimeZoneOverride ?? .current
+                var providerCalendar = Calendar(identifier: .gregorian)
+                providerCalendar.timeZone = providerTimeZone
+                let externalRecordFetcher: MacExportJobBuilder.ExternalDailyRecordFetcher?
+                if ConnectedAppsFeature.isEnabled, externalIntegrationManager.connectedProviderCount > 0 {
+                    externalRecordFetcher = { date in
+                        await externalIntegrationManager.fetchDailyRecords(
+                            for: date,
+                            calendar: providerCalendar
+                        )
+                    }
+                } else {
+                    externalRecordFetcher = nil
+                }
+
+                if let remote = syncService.remoteCapabilities,
+                   let negotiation = SyncPeerCapabilities.current(platform: .iOS)
+                        .negotiateConnectedCorpusTransfer(with: remote) {
+                    activeMacExportStartDate = startDate
+                    activeMacExportEndDate = endDate
+                    macExportUsesResumableCorpus = true
+                    macExportPayloadSent = true
+                    _ = try await IPhoneConnectedCorpusProducer.sendFileExport(
+                        jobID: jobID,
+                        startDate: startDate,
+                        endDate: endDate,
+                        settings: advancedSettings,
+                        healthSubfolder: vaultManager.healthSubfolder,
+                        destinationDisplayName: syncService.macDestinationStatus?.destinationDisplayName,
+                        negotiation: negotiation,
+                        healthKitManager: healthKitManager,
+                        externalRecordFetcher: externalRecordFetcher,
+                        syncService: syncService,
+                        progress: { update in
+                            exportStatusMessage = update.message
+                            exportProgress = update.presentationFraction(
+                                previousFraction: exportProgress
+                            )
+                        }
+                    )
+                    guard activeMacExportJobID == jobID else { return }
+                    exportStatusMessage = "Waiting for \(destinationName) to finish…"
+                    exportProgress = max(exportProgress, 0.9)
+                    exportTask = nil
+                    return
+                }
+
+                if syncService.remoteCapabilities?.supportsSizeBoundedConnectedTransfers != true,
+                   syncService.remoteCapabilities?.supportsChunkedMacExportJobs == true {
+                    try await HealthKitQueryExecutionController.withController {
+                        try await streamConnectedMacExport(
+                            jobID: jobID,
+                            destinationName: destinationName,
+                            dateFormatter: dateFormatter,
+                            externalRecordFetcher: externalRecordFetcher
+                        )
+                    }
+                    return
+                }
+
+                let job = try await HealthKitQueryExecutionController.withController {
+                    try await MacExportJobBuilder.build(
+                    jobID: jobID,
+                    sourceDeviceName: UIDevice.current.name,
+                    startDate: startDate,
+                    endDate: endDate,
+                    settings: advancedSettings,
+                    healthSubfolder: vaultManager.healthSubfolder,
+                    destinationDisplayName: syncService.macDestinationStatus?.destinationDisplayName,
+                    fetchHealthData: { date, detailPolicy in
+                        try await healthKitManager.fetchHealthData(
+                            for: date,
+                            detailPolicy: detailPolicy,
+                            metricSelection: advancedSettings.metricSelection,
+                            timeZone: providerTimeZone
+                        )
+                    },
+                    fetchExternalDailyRecords: externalRecordFetcher,
+                    onProgress: { current, total, date in
+                        exportStatusMessage = "Preparing \(dateFormatter.string(from: date)) for Mac… (\(current)/\(total))"
+                        exportProgress = Double(current) / Double(max(total, 1)) * 0.35
+                    }
+                    )
+                }
+
+                guard activeMacExportJobID == jobID else { return }
+
+                guard canExportToConnectedMacWithCurrentSettings else {
+                    finishMacExportPreparationFailed(
+                        jobID: jobID,
+                        message: syncService.macExportReadinessMessage(requiring: advancedSettings)
+                    )
+                    return
+                }
+
+                activeMacExportStartDate = job.dateRangeStart
+                activeMacExportEndDate = job.dateRangeEnd
+                exportStatusMessage = "Sending export to \(destinationName)…"
+                exportProgress = max(exportProgress, 0.4)
+
+                if syncService.remoteCapabilities?.supportsSizeBoundedConnectedTransfers == true {
+                    let preparedFile = try ConnectedTransferFile.encode(job)
+                    defer { preparedFile.remove() }
+                    macExportPayloadSent = true
+                    let result = await syncService.sendConnectedTransfer(
+                        preparedFile,
+                        manifest: ConnectedTransferManifest(
+                            kind: .macExportJobV1,
+                            jobID: jobID,
+                            payloadSchemaVersion: 1
+                        ),
+                        onValidatedProgress: { accepted, total in
+                            exportStatusMessage = "Streaming export to \(destinationName)… (\(accepted)/\(total))"
+                            exportProgress = max(
+                                exportProgress,
+                                0.4 + Double(accepted) / Double(max(total, 1)) * 0.4
+                            )
+                        }
+                    )
+                    guard activeMacExportJobID == jobID else { return }
+                    switch result {
+                    case .success:
+                        exportStatusMessage = "Waiting for \(destinationName) to finish…"
+                        exportProgress = max(exportProgress, 0.85)
+                        exportTask = nil
+                    case .failure(let abort):
+                        failStreamedMacExport(jobID: jobID, message: abort.message)
+                    }
+                    return
+                }
+
+                guard syncService.sendLargePayload(.macExportRequest(job)) else {
+                    finishMacExportPreparationFailed(
+                        jobID: jobID,
+                        message: syncService.lastError ?? "Failed to send export payload to \(destinationName)."
+                    )
+                    return
+                }
+                macExportPayloadSent = true
+                exportStatusMessage = "Waiting for \(destinationName) to start…"
+                exportTask = nil
+            } catch let error as IPhoneCorpusExportRecoveryManager.StartError {
+                guard activeMacExportJobID == jobID else { return }
+                if restoreInteractiveCorpusExportIfNeeded() { return }
+                finishConflictingMacExportAttempt(
+                    jobID: jobID,
+                    message: error.localizedDescription
+                )
+            } catch let error as ConnectedCorpusDurableSender.DurableSenderError {
+                if case .paused = error {
+                    guard activeMacExportJobID == jobID else { return }
+                    macExportWaitingForReconnect = true
+                    exportStatusMessage = error.localizedDescription
+                    exportTask = nil
+                    reconcileDurableExportExecutionAssertion()
+                    return
+                }
+                completeMacExport(with: MacExportFailure(
+                    jobID: jobID,
+                    reason: .payloadDecodeFailure,
+                    message: error.localizedDescription
+                ))
+            } catch is CancellationError {
+                if macExportPayloadSent {
+                    _ = syncService.sendLargePayload(.macExportStreamAbort(MacExportStreamAbort(
+                        jobID: jobID,
+                        reason: .cancelled,
+                        message: "Export cancelled"
+                    )))
+                    completeMacExport(with: MacExportFailure(
+                        jobID: jobID,
+                        reason: .cancelled,
+                        message: "Export cancelled"
+                    ))
+                } else {
+                    finishMacExportPreparationStopped(jobID: jobID, message: "Export cancelled")
+                }
+            } catch {
+                guard activeMacExportJobID == jobID else { return }
+                if macExportUsesResumableCorpus && macExportPayloadSent {
+                    completeMacExport(with: MacExportFailure(
+                        jobID: jobID,
+                        reason: .payloadDecodeFailure,
+                        message: "Mac export could not complete: \(error.localizedDescription)"
+                    ))
+                } else {
+                    finishMacExportPreparationFailed(
+                        jobID: jobID,
+                        message: "Failed to prepare Mac export: \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
+    }
+
+    private func streamConnectedMacExport(
+        jobID: UUID,
+        destinationName: String,
+        dateFormatter: DateFormatter,
+        externalRecordFetcher: MacExportJobBuilder.ExternalDailyRecordFetcher?
+    ) async throws {
+        let metadata = await MacExportStreamingJobBuilder.metadataForNewOperation(
+            startDate: startDate,
+            endDate: endDate,
+            settings: advancedSettings,
+            healthSubfolder: vaultManager.healthSubfolder,
+            destinationDisplayName: syncService.macDestinationStatus?.destinationDisplayName,
+            enforceConnectedOperationGate: true,
+            hasNativeOnlyCompanionAction: advancedSettings.writesExternalProviderSidecars
+                && externalRecordFetcher != nil
+        )
+        let chunks = MacExportStreamingJobBuilder.chunks(for: metadata.transferDates)
+
+        guard activeMacExportJobID == jobID else { return }
+
+        guard canExportToConnectedMacWithCurrentSettings else {
+            finishMacExportPreparationFailed(
+                jobID: jobID,
+                message: syncService.macExportReadinessMessage(requiring: advancedSettings)
+            )
+            return
+        }
+
+        let streamStart = MacExportStreamStart(
+            jobID: jobID,
+            createdAt: Date(),
+            sourceDeviceName: UIDevice.current.name,
+            dateRangeStart: metadata.dateRangeStart,
+            dateRangeEnd: metadata.dateRangeEnd,
+            requestedDates: metadata.requestedDates,
+            originalRequestedDates: metadata.originalRequestedDates,
+            originalCalendarTimeZoneIdentifier: metadata.originalCalendarTimeZoneIdentifier,
+            totalRequestedDays: metadata.totalRequestedDays,
+            totalTransferDays: metadata.totalTransferDays,
+            settingsSnapshot: metadata.settingsSnapshot,
+            appleExportEnginePin: metadata.settingsSnapshot.appleExportEnginePin,
+            requestedTarget: metadata.requestedTarget,
+            chunkStrategyVersion: MacExportStreamingJobBuilder.chunkStrategyVersion
+        )
+
+        activeMacExportStartDate = metadata.dateRangeStart
+        activeMacExportEndDate = metadata.dateRangeEnd
+        exportStatusMessage = "Starting streamed export to \(destinationName)…"
+        exportProgress = max(exportProgress, 0.35)
+
+        let startAck = await syncService.sendMacExportStreamPayloadAndWaitForAck(
+            .macExportStreamStart(streamStart),
+            jobID: jobID,
+            sequence: -1
+        )
+        guard activeMacExportJobID == jobID else { return }
+        guard startAck?.accepted == true else {
+            finishMacExportPreparationFailed(
+                jobID: jobID,
+                message: startAck?.message
+                    ?? syncService.lastError
+                    ?? "Timed out waiting for \(destinationName) to start the streamed export."
+            )
+            return
+        }
+        macExportPayloadSent = true
+
+        var failedDateDetails: [FailedDateDetail] = []
+        var processedTransferDays = 0
+        let sourceTimeZone = metadata.settingsSnapshot.calendarTimeZoneIdentifier
+            .flatMap(TimeZone.init(identifier:))
+            ?? advancedSettings.exportTimeZoneOverride
+            ?? .current
+        var sourceCalendar = Calendar(identifier: .gregorian)
+        sourceCalendar.timeZone = sourceTimeZone
+
+        for chunk in chunks {
+            try Task.checkCancellation()
+            guard activeMacExportJobID == jobID else { return }
+
+            var records: [HealthData] = []
+            var externalDailyRecords: [ExternalDailyRecord] = []
+
+            for date in chunk.dates {
+                try Task.checkCancellation()
+                let day = sourceCalendar.startOfDay(for: date)
+                let detailPolicy = MacExportStreamingJobBuilder.detailPolicy(
+                    for: date,
+                    metadata: metadata,
+                    settings: advancedSettings
+                )
+                let nextProcessed = processedTransferDays + 1
+                exportStatusMessage = "Preparing \(dateFormatter.string(from: date)) for \(destinationName)… (\(processedTransferDays)/\(metadata.totalTransferDays))"
+                exportProgress = 0.35 + (Double(processedTransferDays) / Double(max(metadata.totalTransferDays, 1)) * 0.45)
+
+                do {
+                    let fetchedRecord = try await healthKitManager.fetchHealthData(
+                        for: date,
+                        detailPolicy: detailPolicy,
+                        metricSelection: advancedSettings.metricSelection,
+                        timeZone: sourceTimeZone
+                    )
+                    var record = ConnectedExportDetailPolicy.sanitized(
+                        fetchedRecord,
+                        detailPolicy: detailPolicy
+                    )
+
+                    if record.hasAnyData,
+                       metadata.requestedDays.contains(day),
+                       advancedSettings.writesExternalProviderSidecars,
+                       let externalRecordFetcher {
+                        let providerRecords = await externalRecordFetcher(date)
+                        record.providers = HealthProviderSections.normalized(from: providerRecords)
+                        externalDailyRecords.append(contentsOf: providerRecords.filter(\.shouldExport))
+                    }
+                    records.append(record)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch let error as HealthKitManager.HealthKitError {
+                    failedDateDetails.append(FailedDateDetail(
+                        date: date,
+                        reason: apiExportFailureReason(for: error),
+                        errorDetails: error.localizedDescription
+                    ))
+                } catch {
+                    failedDateDetails.append(FailedDateDetail(
+                        date: date,
+                        reason: .healthKitError,
+                        errorDetails: error.localizedDescription
+                    ))
+                }
+
+                processedTransferDays = nextProcessed
+                exportStatusMessage = "Prepared \(processedTransferDays) of \(metadata.totalTransferDays) days for \(destinationName)."
+                exportProgress = 0.35 + (Double(processedTransferDays) / Double(max(metadata.totalTransferDays, 1)) * 0.45)
+            }
+
+            exportStatusMessage = "Sending prepared days to \(destinationName)…"
+            let payload = MacExportStreamChunk(
+                jobID: jobID,
+                sequence: chunk.sequence,
+                records: records,
+                externalDailyRecords: externalDailyRecords,
+                processedTransferDays: processedTransferDays,
+                totalTransferDays: metadata.totalTransferDays
+            )
+            let chunkAck = await syncService.sendMacExportStreamPayloadAndWaitForAck(
+                .macExportStreamChunk(payload),
+                jobID: jobID,
+                sequence: chunk.sequence
+            )
+            guard activeMacExportJobID == jobID else { return }
+            guard chunkAck?.accepted == true else {
+                failStreamedMacExport(
+                    jobID: jobID,
+                    message: chunkAck?.message
+                        ?? syncService.lastError
+                        ?? "Timed out waiting for \(destinationName) to accept stream chunk \(chunk.sequence)."
+                )
+                return
+            }
+        }
+
+        guard activeMacExportJobID == jobID else { return }
+        guard syncService.sendLargePayload(.macExportStreamComplete(MacExportStreamComplete(
+            jobID: jobID,
+            totalChunks: chunks.count,
+            iphoneFailedDateDetails: failedDateDetails
+        ))) else {
+            failStreamedMacExport(
+                jobID: jobID,
+                message: syncService.lastError ?? "Failed to finish streamed export to \(destinationName)."
+            )
+            return
+        }
+
+        exportStatusMessage = "Waiting for \(destinationName) to finish…"
+        exportProgress = max(exportProgress, 0.85)
+        exportTask = nil
+    }
+
+    private func failStreamedMacExport(jobID: UUID, message: String) {
+        guard activeMacExportJobID == jobID else { return }
+        syncService.cancelMacExportStreamAckWaiters(jobID: jobID)
+        _ = syncService.sendLargePayload(.macExportStreamAbort(MacExportStreamAbort(
+            jobID: jobID,
+            reason: .cancelled,
+            message: message
+        )))
+        completeMacExport(with: MacExportFailure(
+            jobID: jobID,
+            reason: .payloadDecodeFailure,
+            message: message
+        ))
+    }
+
+    private func finishConflictingMacExportAttempt(jobID: UUID, message: String) {
+        // StartError is raised before the attempted job can create a durable
+        // checkpoint, even though the UI optimistically marked payloadSent.
+        guard activeMacExportJobID == jobID else { return }
+        exportStatusMessage = message
+        vaultManager.lastExportStatus = message
+        isExporting = false
+        exportProgress = 0.0
+        exportTask = nil
+        // The incumbent durable job owns the process execution assertion.
+        // Rejecting this new attempt must not release it.
+        resetMacExportState()
+        startStatusDismissTimer()
+    }
+
+    private func finishMacExportPreparationStopped(jobID: UUID, message: String) {
+        guard activeMacExportJobID == jobID, !macExportPayloadSent else { return }
+        exportStatusMessage = message
+        vaultManager.lastExportStatus = message
+        isExporting = false
+        exportProgress = 0.0
+        exportTask = nil
+        syncService.isSyncing = false
+        resetMacExportState()
+        startStatusDismissTimer()
+    }
+
+    private func finishMacExportPreparationFailed(jobID: UUID, message: String) {
+        guard activeMacExportJobID == jobID, !macExportPayloadSent else { return }
+        exportStatusMessage = "Export failed: \(message)"
+        vaultManager.lastExportStatus = message
+        errorReason = nil
+        errorMessage = message
+        showError = true
+        isExporting = false
+        exportProgress = 0.0
+        exportTask = nil
+        syncService.isSyncing = false
+        resetMacExportState()
+    }
+
+    private func handleSyncConnectionStateChange(_ newState: SyncConnectionState) {
+        guard let jobID = activeMacExportJobID else { return }
+
+        if macExportWaitingForReconnect {
+            switch newState {
+            case .connecting:
+                syncService.isSyncing = true
+                exportStatusMessage = "Reconnecting to Mac…"
+                return
+            case .connected:
+                syncService.isSyncing = true
+                macExportWaitingForReconnect = false
+                exportStatusMessage = "Reconnected. Resuming Mac export…"
+                return
+            case .disconnected:
+                break
+            }
+        }
+
+        guard newState == .disconnected else { return }
+        switch ConnectedMacExportLifecyclePolicy.disconnectDisposition(
+            payloadSent: macExportPayloadSent,
+            usesResumableCorpus: macExportUsesResumableCorpus,
+            userInitiated: syncService.lastDisconnectWasUserInitiated
+        ) {
+        case .awaitReconnect:
+            macExportWaitingForReconnect = true
+            exportStatusMessage = "Connection interrupted. Waiting to reconnect and resume…"
+            // SyncService releases its execution assertion as part of disconnect
+            // cleanup. Restore it on the next actor turn so the foreground app
+            // stays awake while the corpus producer waits for the same session.
+            Task { @MainActor in
+                guard activeMacExportJobID == jobID, macExportWaitingForReconnect else { return }
+                syncService.isSyncing = true
+            }
+        case .cancel:
+            exportTask?.cancel()
+            if macExportPayloadSent {
+                completeMacExport(with: MacExportFailure(
+                    jobID: jobID,
+                    reason: .cancelled,
+                    message: "Mac export cancelled because the destination was disconnected."
+                ))
+            } else {
+                finishMacExportPreparationStopped(
+                    jobID: jobID,
+                    message: "Mac export cancelled because the destination was disconnected."
+                )
+            }
+        case .failAfterPayload:
+            completeMacExport(with: MacExportFailure(
+                jobID: jobID,
+                reason: .payloadDecodeFailure,
+                message: "Mac disconnected before export finished."
+            ))
+        case .failBeforePayload:
+            exportTask?.cancel()
+            finishMacExportPreparationFailed(
+                jobID: jobID,
+                message: "Mac disconnected before export could be sent."
+            )
+        }
+    }
+
+    private func reconcileDurableExportExecutionAssertion() {
+        corpusRecoveryManager.reconcileExecutionAssertion(on: syncService)
+    }
+
+    @discardableResult
+    private func restoreInteractiveCorpusExportIfNeeded() -> Bool {
+        guard let snapshot = corpusRecoveryManager.activeSnapshot else { return false }
+        switch snapshot.state {
+        case .completed, .partialSuccess, .failed, .cancelled, .expired:
+            return false
+        case .preparing, .transferring, .paused, .finalizing:
+            break
+        }
+        exportTask = nil
+        handleCorpusRecoverySnapshot(snapshot)
+        return true
+    }
+
+    private func handleCorpusRecoverySnapshot(_ snapshot: ConnectedCorpusProgressSnapshot?) {
+        guard let snapshot else {
+            guard macExportUsesResumableCorpus,
+                  isExporting,
+                  let jobID = activeMacExportJobID,
+                  let journal = corpusRecoveryManager.journal(jobID: jobID),
+                  journal.state.isTerminal else { return }
+            finishCorpusRecoveryUI(
+                succeeded: journal.state == .completed,
+                message: journal.statusMessage ?? "Connected Mac export finished."
+            )
+            return
+        }
+
+        let terminalStates: [ConnectedCorpusJobState] = [
+            .completed, .partialSuccess, .failed, .cancelled, .expired
+        ]
+        if terminalStates.contains(snapshot.state) {
+            guard snapshot.jobID == activeMacExportJobID else { return }
+            finishCorpusRecoveryUI(
+                succeeded: snapshot.state == .completed || snapshot.state == .partialSuccess,
+                message: snapshot.message ?? "Connected Mac export finished."
+            )
+            return
+        }
+
+        let previousFraction = activeMacExportJobID == snapshot.jobID ? exportProgress : 0
+        activeMacExportJobID = snapshot.jobID
+        let journal = corpusRecoveryManager.journal(jobID: snapshot.jobID)
+        if let journal {
+            activeMacExportStartDate = journal.exportManifest.dateRangeStart
+            activeMacExportEndDate = journal.exportManifest.dateRangeEnd
+        }
+        // A persisted journal is the durable payload boundary, even before its
+        // first partition commits. Disconnects must resume rather than fail it.
+        macExportPayloadSent = true
+        macExportUsesResumableCorpus = true
+        macExportWaitingForReconnect = snapshot.state == .paused
+            || syncService.connectionState != .connected
+        isExporting = true
+        exportProgress = IPhoneConnectedCorpusProgressUpdate.presentationFraction(
+            preparedDays: journal?.nextItemIndex ?? 0,
+            transferredDays: journal?.completedItemCount ?? 0,
+            totalDays: journal?.totalItemCount ?? snapshot.totalDays,
+            isFinalizing: snapshot.state == .finalizing,
+            previousFraction: previousFraction
+        )
+        if syncService.connectionState != .connected {
+            exportStatusMessage = "Export paused. Reconnect the same Mac to resume."
+        } else {
+            exportStatusMessage = snapshot.message
+                ?? (snapshot.state == .paused
+                    ? "Export paused. Reopen Health.md and reconnect the same Mac to resume."
+                    : "Resuming durable Mac export…")
+        }
+        if syncService.connectionState == .connected,
+           let journal,
+           let remoteInstallationID = syncService.remoteCapabilities?.installationID,
+           journal.isBound(
+               sourceInstallationID: syncService.installationID,
+               destinationInstallationID: remoteInstallationID
+           ) {
+            syncService.isSyncing = true
+            syncService.reassertExecutionAssertionIfSyncing()
+        }
+    }
+
+    private func finishCorpusRecoveryUI(succeeded: Bool, message: String) {
+        isExporting = false
+        exportTask = nil
+        reconcileDurableExportExecutionAssertion()
+        exportProgress = succeeded ? 1.0 : 0.0
+        exportStatusMessage = message
+        resetMacExportState()
+        startStatusDismissTimer()
+    }
+
+    private func handleMacExportMessage(_ message: SyncMessage) {
+        switch message {
+        case .macExportAccepted(let acknowledgement):
+            guard acknowledgement.jobID == activeMacExportJobID else { return }
+            exportStatusMessage = acknowledgement.message ?? "Mac accepted export."
+            exportProgress = max(exportProgress, 0.45)
+        case .macExportProgress(let progress):
+            guard progress.jobID == activeMacExportJobID else { return }
+            exportStatusMessage = progress.message
+            let phaseFraction = min(max(progress.fractionComplete, 0), 1)
+            if macExportUsesResumableCorpus {
+                // Durable capture/transfer owns 0...0.9. Mac-side writing uses
+                // only the final band and must never regress that frontier.
+                exportProgress = max(exportProgress, 0.9 + phaseFraction * 0.09)
+            } else {
+                exportProgress = max(exportProgress, max(0.45, phaseFraction))
+            }
+        case .macExportResult(let result):
+            guard result.jobID == activeMacExportJobID else { return }
+            completeMacExport(with: result)
+        case .macExportFailed(let failure):
+            guard failure.jobID == nil || failure.jobID == activeMacExportJobID else { return }
+            completeMacExport(with: failure)
+        default:
+            break
+        }
+    }
+
+    private func completeMacExport(with result: MacExportResultPayload) {
+        guard result.hasConsistentFileAccounting else { return }
+        let durableJournal = corpusRecoveryManager.journal(jobID: result.jobID)
+        let completionSettings = durableJournal?.exportManifest.settingsSnapshot
+            .makeAdvancedExportSettings() ?? advancedSettings
+        let normalizedStartDate = activeMacExportStartDate
+            ?? durableJournal?.exportManifest.dateRangeStart
+            ?? Calendar.current.startOfDay(for: startDate)
+        let normalizedEndDate = activeMacExportEndDate
+            ?? durableJournal?.exportManifest.dateRangeEnd
+            ?? Calendar.current.startOfDay(for: endDate)
+        let externalRecordFileCount = result.externalRecordFileCount
+        let derivedFileCount = max(
+            result.totalFilesWritten
+                - (result.successCount * result.formatsPerDate)
+                - externalRecordFileCount,
+            0
+        )
+        let exportResult = ExportOrchestrator.ExportResult(macExportPayload: result)
+        let destinationName = result.destinationDisplayName
+            ?? syncService.macDestinationStatus?.destinationDisplayName
+            ?? "Mac"
+
+        let shouldRecordCompletion = durableJournal?.completionRecorded != true
+        if shouldRecordCompletion {
+            ExportOrchestrator.recordResult(
+                exportResult,
+                source: .macAgent,
+                dateRangeStart: normalizedStartDate,
+                dateRangeEnd: normalizedEndDate,
+                targetLabel: destinationName,
+                fileCount: result.hasAuthoritativeFileCount
+                    ? result.totalFilesWritten : nil
+            )
+
+            if result.successCount > 0, !macExportQuotaRecorded {
+                PurchaseManager.shared.recordExportUse()
+                macExportQuotaRecorded = true
+                trackSuccessfulExport(
+                    targetType: .connectedMac,
+                    startDate: normalizedStartDate,
+                    endDate: normalizedEndDate
+                )
+            }
+        }
+
+        vaultManager.clearLastExportPresentationTarget()
+        exportProgress = 1.0
+        isExporting = false
+        exportTask = nil
+        if durableJournal != nil {
+            reconcileDurableExportExecutionAssertion()
+        } else {
+            syncService.isSyncing = false
+        }
+
+        let generatedFileCountText: String = if result.hasAuthoritativeFileCount {
+            "\(result.totalFilesWritten) files"
+        } else if result.totalFilesWritten > 0 {
+            "at least \(result.totalFilesWritten) files"
+        } else {
+            "files (count unavailable)"
+        }
+
+        switch result.status {
+        case .success:
+            // Write-side warnings (individual-entry coverage gaps) do not fail
+            // the export, so surface them alongside the success message.
+            // Informational omissions read as a note, not a warning.
+            let warningSuffix = exportResult.hasDegradingPartialFailures
+                ? " " + exportResult.partialFailureSummary
+                : (exportResult.informationalNoteSummary.map { " \($0)" } ?? "")
+            if completionSettings.dailyNotesOnlyModeEnabled {
+                exportStatusMessage = "Updated \(result.dailyNoteUpdateCount) daily note\(result.dailyNoteUpdateCount == 1 ? "" : "s") on \(destinationName)\(warningSuffix)"
+                vaultManager.lastExportStatus = exportStatusMessage
+            } else if !result.hasAuthoritativeFileCount
+                        || result.formatsPerDate > 1
+                        || derivedFileCount > 0
+                        || externalRecordFileCount > 0 {
+                exportStatusMessage = "Successfully exported \(generatedFileCountText) to \(destinationName) (\(exportResult.fileBreakdownDescription))\(warningSuffix)"
+                vaultManager.lastExportStatus = "Exported \(generatedFileCountText) to Mac"
+            } else {
+                exportStatusMessage = "Successfully exported \(result.successCount) files to \(destinationName)\(warningSuffix)"
+                vaultManager.lastExportStatus = "Exported \(result.successCount) files to Mac"
+            }
+            startStatusDismissTimer()
+
+            if ReviewManager.shared.recordSuccessfulExport() {
+                ReviewManager.shared.didRequestReview()
+                requestReview()
+            }
+        case .partialSuccess:
+            let isCompletedDailyNoteSkip = completionSettings.dailyNotesOnlyModeEnabled
+                && result.dailyNoteSkipCount > 0
+                && result.completedDates?.count == result.totalCount
+            if !isCompletedDailyNoteSkip {
+                partialExportNotice = PartialExportNotice(result: exportResult)
+            }
+            let failedDatesStr = result.failedDateDetails.map { $0.dateString }.joined(separator: ", ")
+            let warning = exportResult.hasDegradingPartialFailures
+                ? exportResult.partialFailureSummary : nil
+            let suffix = warning ?? "Failed: \(failedDatesStr)"
+            if isCompletedDailyNoteSkip {
+                exportStatusMessage = "Updated \(result.dailyNoteUpdateCount) and skipped \(result.dailyNoteSkipCount) missing daily notes on \(destinationName). No export files were created."
+                vaultManager.lastExportStatus = "Daily notes: \(result.dailyNoteUpdateCount) updated, \(result.dailyNoteSkipCount) skipped"
+                startStatusDismissTimer()
+            } else if completionSettings.dailyNotesOnlyModeEnabled {
+                exportStatusMessage = "Updated \(result.dailyNoteUpdateCount)/\(result.totalCount) daily notes on \(destinationName). \(suffix)"
+                vaultManager.lastExportStatus = "Partial daily note update: \(result.dailyNoteUpdateCount)/\(result.totalCount)"
+            } else if !result.hasAuthoritativeFileCount
+                        || result.formatsPerDate > 1
+                        || derivedFileCount > 0
+                        || externalRecordFileCount > 0 {
+                exportStatusMessage = "Exported \(generatedFileCountText) to \(destinationName) (\(exportResult.fileBreakdownDescription)). \(suffix)"
+                vaultManager.lastExportStatus = "Partial Mac export: \(result.successCount)/\(result.totalCount) days succeeded (\(generatedFileCountText))"
+            } else {
+                exportStatusMessage = "Exported \(result.successCount)/\(result.totalCount) files to \(destinationName). \(suffix)"
+                vaultManager.lastExportStatus = "Partial Mac export: \(result.successCount)/\(result.totalCount) succeeded"
+            }
+        case .cancelled:
+            if result.successCount > 0 {
+                exportStatusMessage = "Mac export stopped — \(result.successCount) of \(result.totalCount) days exported"
+                vaultManager.lastExportStatus = "Mac export stopped: \(result.successCount)/\(result.totalCount) exported"
+            } else {
+                exportStatusMessage = "Mac export cancelled"
+                vaultManager.lastExportStatus = "Mac export cancelled"
+            }
+            startStatusDismissTimer()
+        case .failure:
+            let primaryReason = exportResult.primaryFailureReason ?? .unknown
+            exportStatusMessage = completionSettings.dailyNotesOnlyModeEnabled
+                ? "No daily notes were updated on \(destinationName)"
+                : "Mac export failed: \(primaryReason.shortDescription)"
+            vaultManager.lastExportStatus = primaryReason.shortDescription
+            presentExportFailure(
+                primaryReason,
+                detail: result.failedDateDetails.first
+            )
+        }
+
+        corpusRecoveryManager.markCompletionRecorded(jobID: result.jobID)
+        resetMacExportState()
+    }
+
+    private func completeMacExport(with failure: MacExportFailure) {
+        let hasDurableJournal = activeMacExportJobID
+            .flatMap { corpusRecoveryManager.journal(jobID: $0) } != nil
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = advancedSettings.exportTimeZoneOverride ?? .gmt
+        let normalizedStartDate = activeMacExportStartDate ?? calendar.startOfDay(for: startDate)
+        let normalizedEndDate = activeMacExportEndDate ?? calendar.startOfDay(for: endDate)
+        let totalCount = max(ExportOrchestrator.dateRange(
+            from: normalizedStartDate,
+            to: normalizedEndDate,
+            calendar: calendar
+        ).count, 1)
+        let reason = exportFailureReason(for: failure.reason)
+        let failedDetail = FailedDateDetail(
+            date: normalizedStartDate,
+            reason: reason,
+            errorDetails: failure.underlyingError ?? failure.message
+        )
+        let exportResult = ExportOrchestrator.ExportResult(
+            successCount: 0,
+            totalCount: totalCount,
+            failedDateDetails: [failedDetail],
+            formatsPerDate: advancedSettings.looseFormatsPerDate,
+            wasCancelled: failure.reason == .cancelled
+        )
+
+        ExportOrchestrator.recordResult(
+            exportResult,
+            source: .macAgent,
+            dateRangeStart: normalizedStartDate,
+            dateRangeEnd: normalizedEndDate,
+            targetLabel: syncService.macDestinationStatus?.destinationDisplayName ?? syncService.connectedPeerName ?? "Mac",
+            fileCount: 0
+        )
+
+        isExporting = false
+        exportProgress = 0.0
+        exportTask = nil
+        if hasDurableJournal {
+            reconcileDurableExportExecutionAssertion()
+        } else {
+            syncService.isSyncing = false
+        }
+        vaultManager.clearLastExportPresentationTarget()
+
+        if failure.reason == .cancelled {
+            exportStatusMessage = "Mac export cancelled"
+            vaultManager.lastExportStatus = "Mac export cancelled"
+            startStatusDismissTimer()
+        } else {
+            exportStatusMessage = "Mac export failed: \(failure.message)"
+            vaultManager.lastExportStatus = failure.message
+            errorReason = reason
+            errorMessage = failure.underlyingError.map { "\(failure.message)\n\nDetails: \($0)" } ?? failure.message
+            showError = true
+        }
+
+        resetMacExportState()
+    }
+
+    private func exportFailureReason(for reason: MacExportFailureReason) -> ExportFailureReason {
+        switch reason {
+        case .noMacFolderSelected:
+            return .noVaultSelected
+        case .macFolderAccessDenied:
+            return .accessDenied
+        case .noHealthRecordsReceived:
+            return .noHealthData
+        case .exportWriteFailure:
+            return .fileWriteError
+        case .cancelled:
+            return .unknown
+        case .incompatibleProtocol, .noFormatsSelected, .payloadDecodeFailure, .macBusy:
+            return .unknown
+        }
+    }
+
+    private func resetMacExportState() {
+        activeMacExportJobID = nil
+        activeMacExportStartDate = nil
+        activeMacExportEndDate = nil
+        macExportPayloadSent = false
+        macExportUsesResumableCorpus = false
+        macExportWaitingForReconnect = false
+        macExportQuotaRecorded = false
+    }
+
+    /// Simulate an export for UI tests without real HealthKit/vault.
+    private func simulateTestExport() {
+        isExporting = true
+        exportProgress = 0.0
+        exportStatusMessage = ""
+
+        exportTask = Task {
+            defer {
+                isExporting = false
+                exportProgress = 0.0
+                exportTask = nil
+            }
+
+            // Brief delay to simulate progress
+            exportStatusMessage = "Exporting 2026-03-28... (1/1)"
+            exportProgress = 0.5
+            try? await Task.sleep(for: .milliseconds(300))
+
+            let result = TestMode.exportResult ?? "success"
+            if result == "intermediate-success" {
+                // Reproduce a per-file completion update during a multi-file export.
+                vaultManager.lastExportStatus = "Exported 1 file"
+                if let fileURL = createTestExportFile() {
+                    vaultManager.recordExportPresentationTarget(
+                        fileURL: fileURL,
+                        securityScopedRootURL: nil
+                    )
+                }
+                exportStatusMessage = "Exporting 2026-03-29... (2/2)"
+                exportProgress = 0.5
+                try? await Task.sleep(for: .seconds(3))
+            }
+
+            switch result {
+            case "partial":
+                let warning = ExportPartialFailure(
+                    date: Date(timeIntervalSince1970: 1_774_656_000),
+                    dataType: "HealthKit specialized record HKCharacteristicTypeIdentifierBiologicalSex",
+                    dateRangeDescription: "2026-03-28",
+                    errorDescription: "Authorization is not determined"
+                )
+                let exportResult = ExportOrchestrator.ExportResult(
+                    successCount: 1,
+                    totalCount: 1,
+                    failedDateDetails: [],
+                    partialFailures: [warning]
+                )
+                partialExportNotice = PartialExportNotice(result: exportResult)
+                exportStatusMessage = "Exported 1 file with 1 warning"
+                vaultManager.lastExportStatus = "Partial export: 1 warning"
+                PurchaseManager.shared.recordExportUse()
+            case "fail", "no-data":
+                exportStatusMessage = "No matching health data"
+                vaultManager.lastExportStatus = "No health data"
+                presentExportFailure(.noHealthData)
+            default:
+                if advancedSettings.archiveModeEnabled {
+                    exportStatusMessage = "Successfully exported 1 files (no loose daily files + 1 ZIP archive)"
+                    vaultManager.lastExportStatus = "Exported ZIP archive"
+                } else {
+                    exportStatusMessage = "Successfully exported 1 files"
+                    vaultManager.lastExportStatus = "Exported 1 files"
+                }
+                if let fileURL = createTestExportFile() {
+                    vaultManager.recordExportPresentationTarget(
+                        fileURL: fileURL,
+                        securityScopedRootURL: nil
+                    )
+                }
+                PurchaseManager.shared.recordExportUse()
+                exportProgress = 1.0
+                startStatusDismissTimer()
+            }
+        }
+    }
+
+    private func createTestExportFile() -> URL? {
+        let folderURL = (vaultManager.vaultURL ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("Health", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: folderURL,
+                withIntermediateDirectories: true
+            )
+            if advancedSettings.archiveModeEnabled {
+                let fileURL = folderURL.appendingPathComponent("Health.md Export 2026-03-28.zip")
+                try? FileManager.default.removeItem(at: fileURL)
+                let writer = try ZipArchiveWriter.begin(to: fileURL)
+                try writer.append(ZipArchiveWriter.Entry(
+                    path: "README.txt",
+                    data: Data("Health.md UI test export".utf8)
+                ))
+                try writer.finish()
+                return fileURL
+            }
+
+            let fileURL = folderURL.appendingPathComponent("2026-03-28.md")
+            let markdown = """
+            ---
+            schema_version: 7
+            date: 2026-03-28
+            ---
+
+            # Health.md UI test export
+
+            ## Activity
+
+            - **Steps:** 12,500 steps
+            - **Walking distance:** 8.4 km
+            """
+            try markdown.write(
+                to: fileURL,
+                atomically: true,
+                encoding: .utf8
+            )
+            return fileURL
+        } catch {
+            return nil
+        }
+    }
+
+    private func effectiveExportDateRange() -> (startDate: Date, endDate: Date) {
+        (startDate, endDate)
+    }
+}
+
+// MARK: - Discord Promo Banner
+
+struct DiscordPromoBanner: View {
+    private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
+    let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    bannerMessage
+                    HStack(spacing: Spacing.sm) {
+                        bannerJoinLink
+                        bannerDismissButton
+                    }
+                }
+            } else {
+                HStack(spacing: Spacing.sm) {
+                    bannerMessage
+                    Spacer(minLength: Spacing.sm)
+                    bannerJoinLink
+                    bannerDismissButton
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.bgPrimary)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.borderSubtle, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Join the Health.md Discord community.")
+    }
+
+    private var bannerMessage: some View {
+        HStack(spacing: Spacing.sm) {
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.accent)
+                .frame(width: 26, height: 26)
+                .background(
+                    Circle()
+                        .fill(Color.accentSubtle)
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Join the community")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Text("Chat with us on Discord")
+                    .font(.caption)
+                    .foregroundStyle(Color.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var bannerJoinLink: some View {
+        Link(destination: discordURL) {
+            Text("Join")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule()
+                        .fill(Color.accentSubtle)
+                )
+        }
+    }
+
+    private var bannerDismissButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "xmark")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Color.textMuted)
+                .padding(6)
+                .background(
+                    Circle()
+                        .fill(Color.bgSecondary)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss Discord banner")
+    }
+}
+
+// MARK: - Schedule Tab View
+
+struct ScheduleTabView: View {
+    @EnvironmentObject var schedulingManager: SchedulingManager
+    @EnvironmentObject var healthKitManager: HealthKitManager
+    @ObservedObject var vaultManager: VaultManager
+    @ObservedObject var advancedSettings: AdvancedExportSettings
+    @ObservedObject var apiExportSettings: APIExportSettings
+    @Binding var showFolderPicker: Bool
+    var profileCoordinator: ExportProfileCoordinator? = nil
+
+    var body: some View {
+        NavigationStack {
+            ScheduleSettingsView(
+                vaultManager: vaultManager,
+                advancedSettings: advancedSettings,
+                apiExportSettings: apiExportSettings,
+                showFolderPicker: $showFolderPicker,
+                profileCoordinator: profileCoordinator
+            )
+        }
+    }
+}
+
+// MARK: - Settings Tab View
+
+struct SettingsTabView: View {
+    @ObservedObject var vaultManager: VaultManager
+    @ObservedObject var advancedSettings: AdvancedExportSettings
+    @ObservedObject var externalIntegrationManager: ExternalIntegrationManager
+    /// Built by ContentView when the main UI appears; used to gate the
+    /// profile-management row while remaining optional at the call site.
+    var profileCoordinator: ExportProfileCoordinator?
+    @EnvironmentObject private var sharedSetupCoordinator: SharedSetupCoordinator
+    @EnvironmentObject private var configurationProtection: ConfigurationProtectionManager
+    @Environment(\.locale) private var locale
+    @Binding var showFolderPicker: Bool
+    @Binding var showExportProfiles: Bool
+    @Binding var showClinicianReport: Bool
+    @State private var showMailCompose = false
+    @State private var showExternalIntegrations = false
+    private let discordURL = URL(string: "https://discord.gg/RaQYS4t6gn")!
+    private let privacyPolicyURL = URL(string: "https://healthmd.app/privacy-policy.html")!
+    @State private var debugResult: String = ""
+    @State private var showDebugAlert = false
+
+    private var vaultStatusLabel: String {
+        vaultManager.vaultAvailabilityText
+    }
+
+    private var showDebugTools: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.s4) {
+                    settingsHeader
+                    configurationProtectionSection
+                    accountAndStorageSection
+                    profilesAndReportsSection
+                    sharedSetupSection
+                privacyAndAnalyticsSection
+                if ConnectedAppsFeature.isEnabled {
+                    connectedAppsSection
+                }
+                supportSection
+                debugToolsSection
+            }
+                .padding(.horizontal, Spacing.s4)
+                .padding(.top, Spacing.s4)
+                .padding(.bottom, 120)
+            }
+            .background(Color.bgPrimary.ignoresSafeArea())
+            .scrollIndicators(.hidden)
+            .onAppear {
+                guard let requestID = configurationProtection.settingsNavigationRequestID else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    withAnimation(AnimationTimings.smooth) {
+                        proxy.scrollTo(AccessibilityID.ConfigurationProtection.section, anchor: .center)
+                    }
+                    configurationProtection.consumeSettingsNavigationRequest(requestID)
+                }
+            }
+            .onChange(of: configurationProtection.settingsNavigationRequestID) { _, requestID in
+                guard let requestID else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    withAnimation(AnimationTimings.smooth) {
+                        proxy.scrollTo(AccessibilityID.ConfigurationProtection.section, anchor: .center)
+                    }
+                    configurationProtection.consumeSettingsNavigationRequest(requestID)
+                }
+            }
+        }
+        .sheet(isPresented: $showMailCompose) {
+            MailComposeView()
+        }
+        .sheet(isPresented: $showExternalIntegrations) {
+            ExternalIntegrationsView(manager: externalIntegrationManager)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .geistDialog(
+            isPresented: $showDebugAlert,
+            title: Text("Developer Tools"),
+            message: Text(debugResult),
+            actions: [.action("Done", role: .secondary)]
+        )
+    }
+
+    private var settingsHeader: some View {
+        HealthMdPageHeader(
+            title: "Settings",
+            subtitle: "Manage storage and support for Health.md."
+        ) {
+            HStack(spacing: Spacing.sm) {
+                SettingsStatusPill(text: vaultManager.vaultAvailabilityText, tone: vaultManager.vaultURL == nil ? .warning : .success)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Vault status: \(vaultStatusLabel.lowercased()).")
+        }
+    }
+
+    private var configurationProtectionSection: some View {
+        SettingsSectionCard(
+            title: "Prevent Accidental Changes",
+            subtitle: "Keep your saved configuration from being changed by mistake. Manual exports and syncs remain available."
+        ) {
+            Toggle(isOn: Binding(
+                get: { configurationProtection.isEnabled },
+                set: { configurationProtection.setEnabled($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Lock Configuration Changes")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.textPrimary)
+                    Text(configurationProtection.isEnabled
+                         ? "Configuration changes are blocked on this device."
+                         : "Configuration can be edited normally.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Color.accent)
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, 14)
+            .accessibilityLabel("Prevent Accidental Changes")
+            .accessibilityValue(configurationProtection.isEnabled ? "On" : "Off")
+            .accessibilityHint("Double tap to \(configurationProtection.isEnabled ? "allow" : "prevent") configuration changes")
+            .accessibilityIdentifier(AccessibilityID.ConfigurationProtection.toggle)
+        }
+        .id(AccessibilityID.ConfigurationProtection.section)
+    }
+
+    private var accountAndStorageSection: some View {
+        SettingsSectionCard(
+            title: "Account & Storage",
+            subtitle: "Choose where exports go."
+        ) {
+            SettingsRow(
+                icon: "folder.fill",
+                title: "Obsidian Vault",
+                subtitle: vaultManager.hasVaultSelection ? vaultManager.vaultName : "Choose a folder for exports",
+                status: vaultStatusLabel,
+                statusTone: vaultManager.vaultURL == nil ? .warning : .success,
+                isActive: vaultManager.hasVaultSelection,
+                accessibilityHint: "Double tap to choose an Obsidian vault folder",
+                action: { showFolderPicker = true }
+            )
+            .configurationChangesProtected()
+        }
+    }
+
+    private var profilesAndReportsSection: some View {
+        SettingsSectionCard(
+            title: "Profiles & Reports",
+            subtitle: "Manage saved export configurations and clinician-ready summaries."
+        ) {
+            if profileCoordinator != nil {
+                ExportProfilesSettingsRow {
+                    showExportProfiles = true
+                }
+
+                SettingsRowDivider()
+            }
+
+            SettingsRow(
+                icon: "doc.text.fill",
+                title: clinicianReportCopy.string(.title),
+                subtitle: clinicianReportCopy.string(.entry_subtitle),
+                isActive: true,
+                accessibilityHint: clinicianReportCopy.string(.accessibility_hint),
+                accessibilityIdentifier: AccessibilityID.ClinicianReport.entry,
+                action: { showClinicianReport = true }
+            )
+        }
+    }
+
+    private var clinicianReportCopy: ClinicianReportCopy {
+        ClinicianReportCopy(locale: locale)
+    }
+
+    private var sharedSetupSection: some View {
+        SettingsSectionCard(
+            title: "Configuration",
+            subtitle: "Review, apply, undo, or share portable export preferences."
+        ) {
+            SharedSetupConfigurationCard(coordinator: sharedSetupCoordinator)
+                .padding(Spacing.s4)
+        }
+    }
+
+    private var privacyAndAnalyticsSection: some View {
+        SettingsSectionCard(
+            title: "Privacy & Analytics",
+            subtitle: "Product analytics are disabled in this personal build."
+        ) {
+            SettingsRow(
+                icon: "hand.raised.fill",
+                title: "Privacy Policy",
+                subtitle: "Setup, export, and purchase events are not sent to the upstream analytics service.",
+                isActive: true,
+                accessibilityHint: "Double tap to open the Health.md privacy policy",
+                action: { UIApplication.shared.open(privacyPolicyURL) }
+            )
+        }
+    }
+
+    private var connectedAppsSection: some View {
+        SettingsSectionCard(
+            title: "Connected Apps",
+            subtitle: "Add provider-native sidecar exports without replacing Apple Health."
+        ) {
+            SettingsRow(
+                icon: "link.circle.fill",
+                title: "Third-Party Integrations",
+                subtitle: "Fitbit, Oura, WHOOP, Withings, and Strava",
+                status: externalIntegrationManager.connectedProviderCount == 0 ? "None" : "\(externalIntegrationManager.connectedProviderCount)",
+                statusTone: externalIntegrationManager.connectedProviderCount == 0 ? .muted : .success,
+                isActive: externalIntegrationManager.connectedProviderCount > 0,
+                accessibilityHint: "Double tap to connect or disconnect third-party health providers",
+                action: { showExternalIntegrations = true }
+            )
+        }
+    }
+
+    private var supportSection: some View {
+        SettingsSectionCard(
+            title: "Community & Support",
+            subtitle: "Get help, share ideas, or report a problem."
+        ) {
+            SettingsRow(
+                icon: "bubble.left.and.bubble.right.fill",
+                title: "Join Our Discord",
+                subtitle: "Chat with the community",
+                isActive: true,
+                accessibilityHint: "Double tap to open Discord",
+                action: { UIApplication.shared.open(discordURL) }
+            )
+
+            SettingsRowDivider()
+
+            SettingsRow(
+                icon: "envelope.fill",
+                title: "Send Feedback",
+                subtitle: "Questions, ideas, or issues",
+                isActive: true,
+                accessibilityHint: "Double tap to send feedback by email",
+                action: {
+                    if FeedbackHelper.canSendMail {
+                        showMailCompose = true
+                    } else if let url = FeedbackHelper.mailtoURL() {
+                        UIApplication.shared.open(url)
+                    }
+                }
+            )
+
+            SettingsRowDivider()
+
+            SettingsRow(
+                icon: "ladybug.fill",
+                title: "Report a Bug",
+                subtitle: "Open an issue on GitHub",
+                isActive: true,
+                accessibilityHint: "Double tap to open GitHub Issues",
+                action: { FeedbackHelper.openGitHubIssue() }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var debugToolsSection: some View {
+        if showDebugTools {
+            SettingsSectionCard(
+                title: "Developer Tools",
+                subtitle: "Debug actions available in development builds."
+            ) {
+                SettingsRow(
+                    icon: "arrow.counterclockwise",
+                    title: "Replay Onboarding",
+                    subtitle: "Show onboarding flow again",
+                    isActive: true,
+                    accessibilityHint: "Double tap to replay onboarding",
+                    action: replayOnboarding
+                )
+            }
+        }
+    }
+
+    private func replayOnboarding() {
+        UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
+        debugResult = "Onboarding will replay now."
+        showDebugAlert = true
+    }
+}
+
+// MARK: - Settings Components
+
+private struct SettingsSectionCard<Content: View>: View {
+    let title: String
+    let subtitle: String?
+    let content: Content
+
+    init(title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.textPrimary)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(Color.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 2)
+
+            VStack(spacing: 0) {
+                content
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.bgTertiary)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.borderSubtle, lineWidth: 1)
+            )
+        }
+    }
+}
+
+private struct SettingsRowDivider: View {
+    var body: some View {
+        Divider()
+            .overlay(Color.borderSubtle)
+            .padding(.leading, 64)
+    }
+}
+
+private enum SettingsStatusTone {
+    case accent
+    case success
+    case warning
+    case muted
+
+    var foreground: Color {
+        switch self {
+        case .accent: return Color.accent
+        case .success: return Color.success
+        case .warning: return Color.warning
+        case .muted: return Color.textMuted
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .accent: return Color.accent.opacity(0.12)
+        case .success: return Color.success.opacity(0.12)
+        case .warning: return Color.warning.opacity(0.14)
+        case .muted: return Color.bgSecondary
+        }
+    }
+
+    var border: Color {
+        switch self {
+        case .accent: return Color.accent.opacity(0.24)
+        case .success: return Color.success.opacity(0.22)
+        case .warning: return Color.warning.opacity(0.25)
+        case .muted: return Color.borderSubtle
+        }
+    }
+}
+
+private struct SettingsStatusPill: View {
+    let text: String
+    let tone: SettingsStatusTone
+
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(tone.foreground)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(tone.background))
+            .overlay(Capsule().strokeBorder(tone.border, lineWidth: 1))
+    }
+}
+
+private struct SettingsRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let icon: String
+    let title: String
+    let subtitle: String
+    let status: String?
+    let statusTone: SettingsStatusTone
+    let isActive: Bool
+    let accessibilityHint: String
+    let accessibilityIdentifier: String?
+    let action: () -> Void
+
+    @State private var isPressed = false
+
+    init(
+        icon: String,
+        title: String,
+        subtitle: String,
+        status: String? = nil,
+        statusTone: SettingsStatusTone = .muted,
+        isActive: Bool,
+        accessibilityHint: String? = nil,
+        accessibilityIdentifier: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.status = status
+        self.statusTone = statusTone
+        self.isActive = isActive
+        self.accessibilityHint = accessibilityHint ?? "Double tap to open \(title)"
+        self.accessibilityIdentifier = accessibilityIdentifier
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.md) {
+                Image(systemName: icon)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: Spacing.s1) {
+                    Text(LocalizedStringKey(title))
+                        .font(Typography.headline())
+                        .foregroundStyle(Color.textPrimary)
+
+                    Text(LocalizedStringKey(subtitle))
+                        .font(Typography.caption())
+                        .foregroundStyle(Color.textSecondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                .layoutPriority(1)
+
+                Spacer(minLength: Spacing.sm)
+
+                if let status {
+                    SettingsStatusPill(text: status, tone: statusTone)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isPressed ? Color.bgSecondary : Color.clear)
+            )
+            .scaleEffect(reduceMotion ? 1.0 : (isPressed ? 0.99 : 1.0))
+        }
+        .buttonStyle(.plain)
+        .onLongPressGesture(minimumDuration: .infinity, pressing: { pressing in
+            withOptionalMotionAnimation {
+                isPressed = pressing
+            }
+        }, perform: {})
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title), \(subtitle)")
+        .accessibilityValue(status ?? (isActive ? "Configured" : "Not configured"))
+        .accessibilityHint(accessibilityHint)
+        .accessibilityAddTraits(.isButton)
+        .modifier(SettingsRowIdentifier(identifier: accessibilityIdentifier))
+    }
+
+    private func withOptionalMotionAnimation(_ updates: () -> Void) {
+        if reduceMotion {
+            updates()
+        } else {
+            withAnimation(.easeInOut(duration: 0.15), updates)
+        }
+    }
+}
+
+/// Applies an accessibility identifier only when one is provided, so rows
+/// without stable identifiers keep their default accessibility element.
+private struct SettingsRowIdentifier: ViewModifier {
+    let identifier: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
+    }
+}
+
+/// Export Profiles entry row. Isolated from `SettingsTabView` to keep the
+/// profile-management entry's layout independent from the surrounding section.
+private struct ExportProfilesSettingsRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        SettingsRow(
+            icon: "square.and.arrow.down.on.square",
+            title: "Export Profiles",
+            subtitle: "Save multiple export configurations and run them on their own schedules.",
+            isActive: true,
+            accessibilityHint: "Double tap to manage export profiles",
+            accessibilityIdentifier: AccessibilityID.ExportProfiles.entry,
+            action: action
+        )
+    }
+}
+
+#Preview {
+    ContentView()
+        .environmentObject(HealthKitManager.shared)
+        .environmentObject(SyncService())
+        .environmentObject(SchedulingManager.shared)
+        .environmentObject(ExternalIntegrationManager())
+        .environmentObject(ConfigurationProtectionManager())
+}

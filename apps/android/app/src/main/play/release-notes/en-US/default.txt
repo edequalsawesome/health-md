@@ -1,0 +1,5 @@
+v1.9.0 — Share My Setup
+
+• Package your export profiles into one small portable file under Settings → Share My Setup and review or apply them on another device as a reversible Add or Replace; files carry no health data or credentials.
+• Imported profiles stay blocked until you rebind their destination, and older v1 setup files are no longer accepted.
+• History detail now places Retry directly under the title, matching iPhone.

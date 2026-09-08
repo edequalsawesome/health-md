@@ -1,1 +1,0 @@
-• Fix: Cardio Fitness (VO2 Max) now always shows your latest value — previously it only appeared on days when Apple Watch recorded a new measurement

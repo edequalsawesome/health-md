@@ -1,0 +1,435 @@
+# Run app-specific publication work after the central asc-webhook-worker has
+# verified Apple's webhook, resolved App Store metadata, and handled announcements.
+#
+# Required dispatch payload from the Worker:
+#   { deliveryKey, eventTimestamp, state, appStoreId, appStoreVersionId,
+#     version, platform, releaseNotes }
+# Manual mode accepts version + platform and defaults to a side-effect-free
+# metadata and release-notes preview.
+#
+# Effects:
+#   - Promote the draft GitHub release for v<version> to published
+#   - On macOS: publish the Developer ID zip attached to the release to isolated.tech
+#   - Record the release and optionally scaffold the launch checklist
+#
+# Required secrets:
+#   ISOLATED_API_KEY, SPARKLE_ED_PRIVATE_KEY (macOS isolated.tech publish)
+#   INTERNAL_RELEASE_API_TOKEN
+# Optional secrets:
+#   LLM_WIKI_DISPATCH_TOKEN (fine-grained PAT with contents:write on CodyBontecou/llm-wiki)
+# Required vars:
+#   ISOLATED_APP_SLUG (e.g. "healthmd")
+#   INTERNAL_RELEASE_API_URL (e.g. "https://internal.isolated.tech/api/v1/published-releases")
+
+name: Apple Announce release
+
+on:
+  repository_dispatch:
+    types: [asc-approved]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.9.0)'
+        required: true
+        type: string
+      platform:
+        description: 'Platform'
+        required: true
+        type: choice
+        options: [IOS, MAC_OS]
+      dry_run:
+        description: 'Preview release metadata and notes without publishing side effects'
+        required: false
+        type: boolean
+        default: true
+      force_promotion:
+        description: 'Promote the draft without requiring both platforms approved (escape hatch)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apple-announce-release
+  cancel-in-progress: false
+
+env:
+  APP_NAME: Health.md
+  APP_SLUG: health-md
+  ASC_APP_ID: '6757763969'
+  APP_STORE_URL: https://apps.apple.com/app/id6757763969
+  BUNDLE_ID: com.codybontecou.obsidianhealth
+
+jobs:
+  promotion-gate:
+    # The draft v<version> GitHub Release is the canonical customer-facing note
+    # for BOTH platforms. Promote it only when both platforms' versions for
+    # that version string are approved, so a fast macOS approval can never
+    # publish the release while iOS is still unsubmitted.
+    runs-on: macos-26
+    timeout-minutes: 15
+    outputs:
+      promote: ${{ steps.gate.outputs.promote }}
+    steps:
+      - name: Install asc
+        run: |
+          set -euo pipefail
+          if ! command -v asc >/dev/null 2>&1; then
+            brew install asc
+          fi
+          asc --version
+
+      - name: Setup App Store Connect key
+        env:
+          ASC_KEY_ID_SECRET: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID_SECRET: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          ASC_KEY_DIR="$RUNNER_TEMP/.asc-keys"
+          mkdir -p "$ASC_KEY_DIR"
+          chmod 700 "$ASC_KEY_DIR"
+          ASC_KEY_PATH="$ASC_KEY_DIR/AuthKey_${ASC_KEY_ID_SECRET}.p8"
+          echo "$ASC_API_KEY_P8" | base64 --decode > "$ASC_KEY_PATH"
+          chmod 600 "$ASC_KEY_PATH"
+          {
+            echo "ASC_KEY_ID=$ASC_KEY_ID_SECRET"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID_SECRET"
+            echo "ASC_PRIVATE_KEY_PATH=$ASC_KEY_PATH"
+            echo "ASC_BYPASS_KEYCHAIN=1"
+          } >> "$GITHUB_ENV"
+
+      - name: Check both platforms approved
+        id: gate
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_promotion == true }}
+          VERSION: ${{ github.event.client_payload.version || inputs.version }}
+          PLATFORM: ${{ github.event.client_payload.platform || inputs.platform }}
+        run: |
+          set -euo pipefail
+          if [[ "$FORCE" == "true" ]]; then
+            echo "::warning::force_promotion=true — skipping both-platform approval check"
+            echo "promote=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$PLATFORM" == "MACOS" ]] && PLATFORM=MAC_OS
+          case "$PLATFORM" in
+            IOS) OTHER=MAC_OS ;;
+            MAC_OS) OTHER=IOS ;;
+            *) echo "::error::Unsupported platform: $PLATFORM"; exit 1 ;;
+          esac
+          OTHER_STATE=$(asc versions list --app "$ASC_APP_ID" --platform "$OTHER" --limit 20 --output json \
+            | jq -r --arg version "$VERSION" \
+              '[.data[] | select(.attributes.versionString == $version)][0].attributes.appStoreState // "NOT_FOUND"')
+          echo "other_platform=$OTHER state=$OTHER_STATE"
+          case "$OTHER_STATE" in
+            READY_FOR_DISTRIBUTION|READY_FOR_SALE)
+              echo "promote=true" >> "$GITHUB_OUTPUT"
+              ;;
+            NOT_FOUND)
+              echo "::notice::$OTHER has no $VERSION version; treating release as single-platform"
+              echo "promote=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::notice::$OTHER $VERSION is $OTHER_STATE — deferring draft promotion until both platforms are approved"
+              echo "promote=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+  announce:
+    needs: promotion-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Verify CLI dependencies
+        run: |
+          set -euo pipefail
+          gh --version
+          jq --version
+
+      - name: Resolve dispatch payload
+        id: meta
+        env:
+          ASCV_ID: ${{ github.event.client_payload.appStoreVersionId }}
+          PAYLOAD_APP_STORE_ID: ${{ github.event.client_payload.appStoreId }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          PAYLOAD_PLATFORM: ${{ github.event.client_payload.platform }}
+          PAYLOAD_DELIVERY_KEY: ${{ github.event.client_payload.deliveryKey }}
+          PAYLOAD_EVENT_TIMESTAMP: ${{ github.event.client_payload.eventTimestamp }}
+          STATE: ${{ github.event.client_payload.state }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == "repository_dispatch" ]]; then
+            case "$STATE" in
+              READY_FOR_DISTRIBUTION|READY_FOR_SALE) ;;
+              *) echo "::error::Unexpected approval state: ${STATE:-missing}"; exit 1 ;;
+            esac
+            if [[ "$PAYLOAD_APP_STORE_ID" != "$ASC_APP_ID" ]]; then
+              echo "::error::Dispatch App Store ID '${PAYLOAD_APP_STORE_ID:-missing}' does not match '$ASC_APP_ID'"
+              exit 1
+            fi
+            if [[ -z "$ASCV_ID" || -z "$PAYLOAD_VERSION" || -z "$PAYLOAD_PLATFORM" || -z "$PAYLOAD_DELIVERY_KEY" || -z "$PAYLOAD_EVENT_TIMESTAMP" ]]; then
+              echo "::error::Approval dispatch is missing appStoreVersionId, version, platform, deliveryKey, or eventTimestamp"
+              exit 1
+            fi
+            VERSION="$PAYLOAD_VERSION"
+            PLATFORM="$PAYLOAD_PLATFORM"
+            echo "Webhook mode: appStoreVersionId=$ASCV_ID version=$VERSION platform=$PLATFORM state=$STATE"
+          else
+            VERSION="$INPUT_VERSION"
+            PLATFORM="$INPUT_PLATFORM"
+            echo "Manual mode: version=$VERSION platform=$PLATFORM"
+          fi
+
+          [[ "$PLATFORM" == "MACOS" ]] && PLATFORM=MAC_OS
+          if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ || -z "$PLATFORM" ]]; then
+            echo "::error::Could not resolve a valid version + platform"
+            exit 1
+          fi
+          case "$PLATFORM" in
+            IOS|MAC_OS) ;;
+            *) echo "::error::Unsupported platform: $PLATFORM (only IOS / MAC_OS supported)"; exit 1 ;;
+          esac
+
+          PLATFORM_LABEL=$([[ "$PLATFORM" == "MAC_OS" ]] && echo macOS || echo iOS)
+          DELIVERY_KEY="${PAYLOAD_DELIVERY_KEY:-manual:${GITHUB_REPOSITORY}:${VERSION}:${PLATFORM}}"
+          EVENT_TIMESTAMP="${PAYLOAD_EVENT_TIMESTAMP:-}"
+          {
+            echo "version=$VERSION"
+            echo "platform=$PLATFORM"
+            echo "tag=v$VERSION"
+            echo "platform_label=$PLATFORM_LABEL"
+            echo "delivery_key=$DELIVERY_KEY"
+            echo "event_timestamp=$EVENT_TIMESTAMP"
+            echo "dry_run=${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true }}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Fetch release (or use dispatch notes)
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PAYLOAD_RELEASE_NOTES: ${{ github.event.client_payload.releaseNotes }}
+          PAYLOAD_EVENT_TIMESTAMP: ${{ steps.meta.outputs.event_timestamp }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/notes.md"
+          NOTES=""
+
+          if gh release view "$TAG" --json id,isDraft,body,publishedAt > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            NOTES=$(jq -r '.body // empty' "$RUNNER_TEMP/release.json")
+            IS_DRAFT=$(jq -r .isDraft "$RUNNER_TEMP/release.json")
+            HAS_RELEASE=true
+          else
+            echo "::notice::No GitHub release for $TAG; using dispatch release notes"
+            IS_DRAFT=false
+            HAS_RELEASE=false
+          fi
+
+          if [[ -z "$NOTES" ]]; then
+            NOTES="${PAYLOAD_RELEASE_NOTES:-}"
+          fi
+          if [[ -z "$NOTES" ]]; then
+            NOTES="${APP_NAME} v${VERSION} is now live."
+          fi
+          printf '%s\n' "$NOTES" > "$NOTES_FILE"
+
+          PUBLISHED_AT="${PAYLOAD_EVENT_TIMESTAMP:-}"
+          if [[ -z "$PUBLISHED_AT" && "$HAS_RELEASE" == "true" ]]; then
+            PUBLISHED_AT=$(jq -r '.publishedAt // empty' "$RUNNER_TEMP/release.json")
+          fi
+          PUBLISHED_AT="${PUBLISHED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+
+          {
+            echo "is_draft=$IS_DRAFT"
+            echo "has_release=$HAS_RELEASE"
+            echo "published_at=$PUBLISHED_AT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify isolated CLI
+        if: steps.meta.outputs.dry_run != 'true' && steps.meta.outputs.platform == 'MAC_OS' && steps.release.outputs.has_release == 'true'
+        run: |
+          if ! command -v isolated &>/dev/null; then
+            npm install -g --force @isolatedtech/cli
+          fi
+          isolated --version
+
+      - name: Check isolated.tech version
+        id: isolated_version
+        if: steps.meta.outputs.dry_run != 'true' && steps.meta.outputs.platform == 'MAC_OS' && steps.release.outputs.has_release == 'true'
+        env:
+          ISOLATED_API_KEY: ${{ secrets.ISOLATED_API_KEY }}
+        run: |
+          set -euo pipefail
+          isolated --json apps versions '${{ vars.ISOLATED_APP_SLUG }}' > "$RUNNER_TEMP/isolated-versions.json"
+          if jq -e --arg version '${{ steps.meta.outputs.version }}' '.versions[]? | select(.version == $version)' "$RUNNER_TEMP/isolated-versions.json" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "isolated.tech already has v${{ steps.meta.outputs.version }}; skipping duplicate publish"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download macOS zip from release
+        if: steps.meta.outputs.dry_run != 'true' && steps.meta.outputs.platform == 'MAC_OS' && steps.release.outputs.has_release == 'true' && steps.isolated_version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG='${{ steps.meta.outputs.tag }}'
+          gh release download "$TAG" --pattern '*.zip' --dir "$RUNNER_TEMP"
+          ZIP_PATH=$(find "$RUNNER_TEMP" -maxdepth 1 -name '*.zip' | head -1)
+          if [[ -z "$ZIP_PATH" ]]; then
+            echo "::error::No zip attached to release $TAG. release-macos.yml must attach the Developer ID zip to the draft."
+            exit 1
+          fi
+          echo "ZIP_PATH=$ZIP_PATH" >> "$GITHUB_ENV"
+
+      - name: Publish to isolated.tech
+        id: isolated
+        if: steps.meta.outputs.dry_run != 'true' && steps.meta.outputs.platform == 'MAC_OS' && steps.release.outputs.has_release == 'true' && steps.isolated_version.outputs.exists != 'true'
+        env:
+          ISOLATED_API_KEY: ${{ secrets.ISOLATED_API_KEY }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          isolated publish \
+            --zip "$ZIP_PATH" \
+            --app-version '${{ steps.meta.outputs.version }}' \
+            --slug '${{ vars.ISOLATED_APP_SLUG }}' \
+            --notes "$(cat "$RUNNER_TEMP/notes.md")" \
+            --no-bump
+
+      - name: Promote draft GitHub release
+        id: promote
+        if: steps.meta.outputs.dry_run != 'true' && steps.release.outputs.is_draft == 'true' && needs.promotion-gate.outputs.promote == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit '${{ steps.meta.outputs.tag }}' --draft=false
+
+      - name: Trigger llm-wiki launch checklist scaffold
+        if: steps.meta.outputs.dry_run != 'true'
+        env:
+          LLM_WIKI_DISPATCH_TOKEN: ${{ secrets.LLM_WIKI_DISPATCH_TOKEN }}
+        run: |
+          if [[ -z "${LLM_WIKI_DISPATCH_TOKEN:-}" ]]; then
+            echo "::notice::LLM_WIKI_DISPATCH_TOKEN is not configured; skipping launch checklist dispatch"
+            exit 0
+          fi
+
+          GH_TOKEN="$LLM_WIKI_DISPATCH_TOKEN" gh api -X POST repos/CodyBontecou/llm-wiki/dispatches \
+            -f event_type=generate-launch-checklist \
+            -F "client_payload[app]=$APP_SLUG" \
+            -F "client_payload[version]=${{ steps.meta.outputs.version }}" \
+            -F "client_payload[delivery_key]=${{ steps.meta.outputs.delivery_key }}" \
+            -F "client_payload[asc_id]=$ASC_APP_ID" \
+            -F "client_payload[repo]=${{ github.repository }}"
+
+      - name: Record release in internal registry
+        if: steps.meta.outputs.dry_run != 'true'
+        env:
+          INTERNAL_RELEASE_API_URL: ${{ vars.INTERNAL_RELEASE_API_URL }}
+          INTERNAL_RELEASE_API_TOKEN: ${{ secrets.INTERNAL_RELEASE_API_TOKEN }}
+          ASCV_ID: ${{ github.event.client_payload.appStoreVersionId }}
+        run: |
+          if [[ -z "${INTERNAL_RELEASE_API_URL:-}" || -z "${INTERNAL_RELEASE_API_TOKEN:-}" ]]; then
+            echo "::error::INTERNAL_RELEASE_API_URL and INTERNAL_RELEASE_API_TOKEN are required"
+            exit 1
+          fi
+
+          PAYLOAD_FILE="$RUNNER_TEMP/internal-release.json"
+          jq -n \
+            --arg name "$APP_NAME" \
+            --arg slug "$APP_SLUG" \
+            --arg appStoreId "$ASC_APP_ID" \
+            --arg bundleId "$BUNDLE_ID" \
+            --arg repoUrl "https://github.com/${{ github.repository }}" \
+            --arg appStoreUrl "$APP_STORE_URL" \
+            --arg version '${{ steps.meta.outputs.version }}' \
+            --arg platform '${{ steps.meta.outputs.platform }}' \
+            --rawfile releaseNotes "$RUNNER_TEMP/notes.md" \
+            --arg publishedAt '${{ steps.release.outputs.published_at }}' \
+            --arg deliveryKey '${{ steps.meta.outputs.delivery_key }}' \
+            --arg ascVersionId "${ASCV_ID:-}" \
+            --arg source "asc-webhook" \
+            --arg sourceUrl "https://github.com/${{ github.repository }}/releases/tag/${{ steps.meta.outputs.tag }}" \
+            '{
+              app: {
+                name: $name,
+                slug: $slug,
+                appStoreId: $appStoreId,
+                bundleId: $bundleId,
+                repoUrl: $repoUrl,
+                appStoreUrl: $appStoreUrl
+              },
+              version: $version,
+              platform: $platform,
+              releaseNotes: $releaseNotes,
+              publishedAt: $publishedAt,
+              deliveryKey: $deliveryKey,
+              ascVersionId: $ascVersionId,
+              source: $source,
+              sourceUrl: $sourceUrl
+            }' > "$PAYLOAD_FILE"
+
+          RESP=$(curl --fail-with-body --retry 3 --retry-all-errors --max-time 30 -sS \
+            -X POST "$INTERNAL_RELEASE_API_URL" \
+            -H "Authorization: Bearer $INTERNAL_RELEASE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary "@$PAYLOAD_FILE")
+          echo "$RESP" | jq -e '.data.release.id and (.error == null)' >/dev/null
+          echo "Recorded $APP_NAME v${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.platform_label }}) in internal registry"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Announce ${{ steps.meta.outputs.tag }} (${{ steps.meta.outputs.platform_label }})"
+            echo ""
+            if [[ "${{ steps.meta.outputs.dry_run }}" == "true" ]]; then
+              echo "- Mode: dry run (no release promotion, isolated.tech publish, registry write, or wiki dispatch)"
+            fi
+            if [[ "${{ steps.meta.outputs.dry_run }}" == "true" ]]; then
+              echo "- GitHub release: unchanged (dry run)"
+              echo "- isolated.tech: skipped (dry run)"
+            elif [[ "${{ steps.release.outputs.has_release }}" != "true" ]]; then
+              echo "- GitHub release: skipped (no draft existed; submitted via asc directly)"
+              echo "- isolated.tech: skipped (no zip available without a draft release)"
+            else
+              if [[ "${{ steps.release.outputs.is_draft }}" != "true" ]]; then
+                echo "- GitHub release: already published"
+              elif [[ "${{ steps.promote.outcome }}" == "success" ]]; then
+                echo "- GitHub release: promoted from draft"
+              elif [[ "${{ steps.promote.outcome }}" == "failure" ]]; then
+                echo "- GitHub release: promotion failed"
+              else
+                echo "- GitHub release: promotion skipped after an earlier failure"
+              fi
+              if [[ "${{ steps.meta.outputs.platform }}" != "MAC_OS" ]]; then
+                echo "- isolated.tech: skipped (iOS)"
+              elif [[ "${{ steps.isolated_version.outputs.exists }}" == "true" ]]; then
+                echo "- isolated.tech: already published"
+              elif [[ "${{ steps.isolated.outcome }}" == "success" ]]; then
+                echo "- isolated.tech: published"
+              elif [[ "${{ steps.isolated.outcome }}" == "failure" ]]; then
+                echo "- isolated.tech: publish failed"
+              else
+                echo "- isolated.tech: publish skipped after an earlier failure"
+              fi
+            fi
+            if [[ "${{ steps.meta.outputs.dry_run }}" == "true" ]]; then
+              echo ""
+              echo "### Release notes preview"
+              echo '```text'
+              cat "$RUNNER_TEMP/notes.md"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

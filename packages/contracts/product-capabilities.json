@@ -1,0 +1,804 @@
+{
+  "schema": "healthmd.product_capabilities",
+  "schema_version": 1,
+  "products": [
+    "apple",
+    "android"
+  ],
+  "output_profiles": [
+    {
+      "id": "apple-v8",
+      "name": "Apple v8",
+      "platform": "apple",
+      "contract_id": "healthmd.health_data.apple",
+      "public_schema": "healthmd.health_data",
+      "public_schema_version": 8,
+      "compatibility": "shipped",
+      "comparison": "byte_for_byte"
+    },
+    {
+      "id": "android-frozen-v4",
+      "name": "Android frozen v4",
+      "platform": "android",
+      "contract_id": "healthmd.health_data.android",
+      "public_schema": "healthmd.health_data",
+      "public_schema_version": 4,
+      "compatibility": "frozen",
+      "comparison": "byte_for_byte"
+    },
+    {
+      "id": "android-analytical-v5",
+      "name": "Android analytical v5",
+      "platform": "android",
+      "contract_id": "healthmd.health_data.android_analytical",
+      "public_schema": "healthmd.health_data",
+      "public_schema_version": 5,
+      "compatibility": "additive",
+      "comparison": "byte_for_byte"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "export.daily-files",
+      "name": "Daily local export files",
+      "classification": "shared",
+      "summary": "Create user-owned daily health exports in JSON, CSV, Markdown, and Obsidian Bases formats.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/apple/docs/features/export-schema.md",
+        "apps/android/docs/export-contract/migration-plan.md"
+      ]
+    },
+    {
+      "id": "export.range-summary",
+      "name": "Requested-range summary",
+      "classification": "planned",
+      "summary": "Write one independently versioned aggregate for immutable requested owner-date bounds, with explicit coverage and canonical units, while preserving daily export output.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "planned",
+          "target": "Adopt healthmd.rollup_summary range semantics in the first Android writer for the new unified healthmd.health_data v9 profile; Android frozen v4 and analytical v5 remain byte-immutable."
+        }
+      },
+      "evidence": [
+        "packages/contracts/rollup-summary/v9/contract.md",
+        "apps/apple/docs/features/rollup-summaries.md",
+        "docs/architecture/rfc-0004-unified-health-data-v9.md"
+      ]
+    },
+    {
+      "id": "export.sleep-summary",
+      "name": "Sleep summaries and stages",
+      "classification": "shared",
+      "summary": "Export sleep duration and the stages that both platform APIs expose.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.activity-basics",
+      "name": "Activity basics",
+      "classification": "shared",
+      "summary": "Export comparable steps, distance, energy, exercise, flights, wheelchair, and swimming activity.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.cardiorespiratory-summary",
+      "name": "Heart and respiratory summaries",
+      "classification": "shared",
+      "summary": "Export comparable heart-rate, respiratory-rate, and oxygen-saturation summaries; platform-specific HRV methods remain explicitly non-equivalent.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.vitals-and-body",
+      "name": "Comparable vitals and body measurements",
+      "classification": "shared",
+      "summary": "Export comparable pressure, glucose, temperature, weight, height, body fat, BMI, and lean-mass quantities.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.nutrient-totals",
+      "name": "Comparable nutrient totals",
+      "classification": "shared",
+      "summary": "Export nutrient quantities where units and meanings match across platform APIs.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.mindfulness-sessions",
+      "name": "Mindfulness sessions",
+      "classification": "shared",
+      "summary": "Export comparable mindfulness session totals without treating Apple State of Mind as equivalent.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.selected-time-series-detail",
+      "name": "Selected detailed time-series",
+      "classification": "shared",
+      "summary": "Export selected timestamped compatibility samples independently from platform-native source archive or raw snapshot products.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/apple/docs/features/time-series-data.md",
+        "apps/android/docs/features/csv-export.md"
+      ]
+    },
+    {
+      "id": "export.completed-workouts",
+      "name": "Completed workouts",
+      "classification": "shared",
+      "summary": "Export completed workout sessions and detail time series exposed by each source API.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "apple.lossless-healthkit-archive",
+      "name": "Lossless HealthKit source archive",
+      "classification": "apple_only",
+      "summary": "Preserve the public HealthKit source representation embedded by Apple v7.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "Health Connect records are not HealthKit objects and cannot provide HealthKit UUID, source-revision, device, relationship, or archive semantics."
+        }
+      },
+      "evidence": [
+        "apps/apple/docs/features/export-schema.md"
+      ]
+    },
+    {
+      "id": "apple.medication-dose-events",
+      "name": "HealthKit medication dose events",
+      "classification": "apple_only",
+      "summary": "Export the HealthKit medication catalog and scheduled, taken, and skipped dose events.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "Health Connect PHR may expose medication-related FHIR resources but has no equivalent medication dose-event catalog."
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "apple.state-of-mind",
+      "name": "HealthKit State of Mind",
+      "classification": "apple_only",
+      "summary": "Export mood, valence, labels, associations, and momentary emotion values from HealthKit.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "The audited Health Connect API has no comparable State of Mind or mood record."
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "apple.wrist-temperature",
+      "name": "Apple Watch wrist temperature",
+      "classification": "apple_only",
+      "summary": "Export Apple Watch wrist-temperature measurements without aliasing Android skin-temperature deltas.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "Health Connect skin-temperature delta and baseline records have different sensor and data semantics."
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "export.mobility-and-performance",
+      "name": "Mobility and performance metrics",
+      "classification": "shared",
+      "summary": "Export explicitly mapped walking, running, cycling, cadence, and power metrics while preserving platform-specific selectors and aggregations.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md",
+        "apps/android/docs/export-contract/android-ios-metric-parity-ledger.md"
+      ]
+    },
+    {
+      "id": "export.profiles",
+      "name": "Saved export profiles",
+      "classification": "shared",
+      "summary": "Save multiple named export configurations with independent metric selection, formats, output options, and destinations, and run any of them manually, from automation, or on independent schedules. On Apple, profile management is currently documented and QA-attested on iPhone only; iPad and macOS management availability is not claimed. Profiles choose which request produces files; they never change the public export schema, which remains healthmd.health_data per output profile.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/apple/docs/features/export-profiles.md",
+        "apps/apple/HealthMdUITests/ExportProfilesJourneyUITests.swift",
+        "apps/android/app/src/main/java/com/healthmd/presentation/export/ExportProfilesScreen.kt",
+        "apps/android/app/src/test/java/com/healthmd/presentation/export/ExportProfilesViewModelTest.kt"
+      ]
+    },
+    {
+      "id": "export.scheduled-today-refresh",
+      "name": "Scheduled exports refresh today's file",
+      "classification": "shared",
+      "summary": "A scheduled export keeps the current day's partial file fresh alongside completed-day trailing windows, so a daytime run captures last night's sleep in addition to yesterday. The user outcome is unified; the native mechanism differs: Apple runs best-effort same-day refresh occurrences (3, 6, or 12 hours) beside the completed-day schedule, Android profile schedules mirror those refresh slots exactly, and the Android single schedule offers a 'past complete days + today' window that pairs with its sub-day cadence. Shared Setup v2 carries Today Refresh only in the Apple typed extension today; the neutral schedule section remains review-pending.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/apple/HealthMd/Shared/Utilities/ScheduleDateMath.swift",
+        "apps/apple/HealthMd/Shared/Models/ExportSchedule.swift",
+        "apps/apple/HealthMd/iOS/Views/ScheduleSettingsView.swift",
+        "apps/android/app/src/main/java/com/healthmd/data/scheduler/ScheduledProfileEntry.kt",
+        "apps/android/app/src/main/java/com/healthmd/data/scheduler/ScheduledExportPendingRequests.kt",
+        "apps/android/app/src/test/java/com/healthmd/data/scheduler/ScheduledProfileOccurrenceMathTest.kt",
+        "apps/android/docs/features/scheduled-exports.md"
+      ]
+    },
+    {
+      "id": "automation.cancel-active-export",
+      "name": "Cancel an in-progress automated export",
+      "classification": "shared",
+      "summary": "Stop the current automated export attempt without disabling its schedule. Completed dates remain completed, and unresolved dates remain eligible for a later retry.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/apple/HealthMd/iOS/Components/NotificationExportActivityBanner.swift",
+        "apps/apple/HealthMd/iOS/SchedulingManager.swift",
+        "apps/android/app/src/main/java/com/healthmd/data/scheduler/ScheduledExportCancellation.kt",
+        "apps/android/app/src/main/java/com/healthmd/data/scheduler/ExportWorker.kt",
+        "apps/android/app/src/main/java/com/healthmd/data/scheduler/ScheduledProfileExportWorker.kt"
+      ]
+    },
+    {
+      "id": "apple.hearing-and-symptoms",
+      "name": "HealthKit hearing and symptom records",
+      "classification": "apple_only",
+      "summary": "Export HealthKit hearing exposure and symptom categories that have no Health Connect equivalent.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "The audited Health Connect API does not expose equivalent records for these HealthKit metrics."
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/android-ios-metric-parity-ledger.md"
+      ]
+    },
+    {
+      "id": "android.activity-intensity",
+      "name": "Health Connect activity intensity",
+      "classification": "android_only",
+      "summary": "Export moderate/vigorous activity-intensity intervals and totals.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "HealthKit exercise time and physical effort are not equivalent to a Health Connect ActivityIntensityRecord."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.planned-workouts",
+      "name": "Health Connect planned workouts",
+      "classification": "android_only",
+      "summary": "Export planned exercise sessions, blocks, steps, titles, and notes.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "Apple v7 can archive WorkoutKit schedules, but it does not model Android planned-workout blocks and steps as the same cross-platform projection."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.menstruation-periods",
+      "name": "Health Connect menstruation periods",
+      "classification": "android_only",
+      "summary": "Export menstruation period intervals, day counts, and entries.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "Apple menstrual-flow samples answer a different question and are not modeled as Health Connect period intervals."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.personal-health-records",
+      "name": "Health Connect PHR/FHIR resources",
+      "classification": "android_only",
+      "summary": "Export feature-gated Health Connect Personal Health Record resources and raw FHIR metadata.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "The Android PHR product surface is not equivalent to HealthKit clinical records or medication dose events."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.nutrition-meals",
+      "name": "Health Connect nutrition meals",
+      "classification": "android_only",
+      "summary": "Export meal records with name, type, timing, and energy-from-fat context.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "The Apple product currently exports aggregate nutrient quantities and does not model equivalent meal records."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.contextual-source-fields",
+      "name": "Health Connect contextual fields",
+      "classification": "android_only",
+      "summary": "Export Health Connect measurement context such as meal/specimen, location, source notes, and VO2 method.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "Generic HealthKit metadata is not a stable equivalent to these first-class Health Connect fields."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "android.skin-temperature",
+      "name": "Health Connect skin temperature",
+      "classification": "android_only",
+      "summary": "Export Health Connect skin-temperature baselines and deltas without aliasing Apple wrist temperature.",
+      "profiles": [
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "Apple Watch wrist temperature has different sensor and data semantics from Health Connect skin temperature."
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "apple.typed-whoop-provider-section",
+      "name": "Typed WHOOP daily provider section",
+      "classification": "apple_only",
+      "summary": "Embed reviewed WHOOP cycle, recovery, sleep, workout, and current-day body snapshot data in Apple v8 while retaining provider-native sidecars.",
+      "profiles": [
+        "apple-v8"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "Android frozen v4 and analytical v5 remain unchanged; Android adoption requires a new reviewed public profile."
+        }
+      },
+      "evidence": [
+        "packages/contracts/proposals/provider-sections-v1/contract.md",
+        "apps/apple/docs/features/third-party-integrations.md"
+      ]
+    },
+    {
+      "id": "source.private-platform-database",
+      "name": "Private platform health database export",
+      "classification": "unavailable",
+      "summary": "Export private or undocumented vendor database fields that public SDKs do not expose.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "unavailable",
+          "reason": "Health.md is limited to public HealthKit and WorkoutKit APIs and cannot access Apple's private health database."
+        },
+        "android": {
+          "state": "unavailable",
+          "reason": "Health.md is limited to public Health Connect APIs and cannot access private provider databases."
+        }
+      },
+      "evidence": [
+        "apps/apple/docs/features/export-schema.md",
+        "apps/android/docs/export-contract/platform-native-export-boundaries.md"
+      ]
+    },
+    {
+      "id": "direct-cli.shared-qr-pairing",
+      "name": "Direct CLI QR pairing",
+      "classification": "shared",
+      "summary": "Pair either mobile platform to the portable CLI from one in-app QR and shared 20-digit authentication profile, with manual entry fallback.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "packages/contracts/direct-protocol/pairing-v3/protocol.md",
+        "apps/apple/HealthMd/iOS/Views/DirectCLIPairingScannerView.swift",
+        "apps/android/app/src/main/java/com/healthmd/presentation/directcli/DirectCliPairingScanner.kt"
+      ]
+    },
+    {
+      "id": "direct.cli_agent_wake",
+      "name": "Direct CLI agent wake window",
+      "classification": "shared",
+      "summary": "Keep an unavailable direct query, export, resume, or cancellation request waiting for a bounded, cancellable window so opening either mobile app unblocks the same in-flight request.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "docs/architecture/rfc-0005-direct-cli-agent-wake.md",
+        "apps/cli/README.md"
+      ]
+    },
+    {
+      "id": "direct.cli_agent_push_wake",
+      "name": "Direct CLI agent push wake",
+      "classification": "planned",
+      "summary": "Send one authenticated, health-free, rate-limited notification for an enrolled paired device while the shared wake window holds; the tap restores user presence but never authorizes background health access.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "planned",
+          "target": "Implement RFC-0005 P3 with FCM for Play builds, explicit P1-only degradation for F-Droid and force-stopped apps, and matching enrollment, revocation, notification, and physical-device gates."
+        }
+      },
+      "evidence": [
+        "docs/architecture/rfc-0005-direct-cli-agent-wake.md",
+        "docs/architecture/rfc-0005-worker-spec.md",
+        "apps/wake/src/wake.ts",
+        "apps/apple/HealthMd/iOS/IPhoneDirectWakeManager.swift",
+        "apps/cli/crates/healthmd-client/src/wake.rs"
+      ]
+    },
+    {
+      "id": "setup.share-portable-configuration",
+      "name": "Share My Setup",
+      "classification": "planned",
+      "summary": "Export, review, and transactionally import a bounded portable setup profile without health data, credentials, device grants, purchases, or runtime state; v2 transaction semantics are wired host-side behind explicit caller-supplied seams and stay deferred with default writers on the one and only v2 contract while physical-device interoperability and accessibility QA remain before availability.",
+      "profiles": [],
+      "platforms": {
+        "apple": {
+          "state": "planned",
+          "target": "Complete Messages, AirDrop, Files, cold/warm document-open, VoiceOver, Dynamic Type, rollback, and Undo testing on supported Apple devices."
+        },
+        "android": {
+          "state": "planned",
+          "target": "Complete Sharesheet, OpenDocument/CreateDocument, cold/warm intent, TalkBack, large-font, RTL, rollback, and Undo testing on supported Android devices."
+        }
+      },
+      "evidence": [
+        "packages/contracts/shared-setup/v2/contract.md",
+        "packages/contracts/shared-setup/v2/shared-setup.schema.json",
+        "packages/contracts/shared-setup/v2/apple-profile-field-coverage.json",
+        "packages/contracts/shared-setup/v2/android-profile-field-coverage.json",
+        "apps/apple/HealthMd/iOS/SharedSetup/SharedSetupCoordinator.swift",
+        "apps/apple/HealthMd/Shared/SharedSetup/SharedSetupV2ProfileTransaction.swift",
+        "apps/apple/HealthMd/Shared/SharedSetup/SharedSetupV2ExecutionGate.swift",
+        "apps/apple/HealthMd/Shared/SharedSetup/SharedSetupV2TransactionAdapter.swift",
+        "apps/apple/HealthMdTests/SharedSetup/SharedSetupV2TransactionScenariosTests.swift",
+        "apps/android/app/src/main/java/com/healthmd/sharedsetup/SharedSetupScreen.kt",
+        "apps/android/app/src/main/java/com/healthmd/sharedsetup/SharedSetupV2ProfileTransaction.kt",
+        "apps/android/app/src/main/java/com/healthmd/sharedsetup/SharedSetupV2ProductionTransaction.kt",
+        "apps/android/app/src/test/java/com/healthmd/sharedsetup/SharedSetupV2TransactionScenariosTest.kt",
+        "docs/qa/shared-setup-v2.md"
+      ]
+    },
+    {
+      "id": "core.shared-rust-metric-registry",
+      "name": "Shared Rust metric registry",
+      "classification": "shared",
+      "summary": "Own stable metric identities, profile order, units, aliases, and backed/unavailable decisions in one deterministic registry.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "available"
+        },
+        "android": {
+          "state": "available"
+        }
+      },
+      "evidence": [
+        "packages/healthmd-core-rust/crates/healthmd-core/registry/metric-registry-v1.json",
+        "apps/apple/HealthMd/Shared/Core/HealthMdCoreRegistryAdapter.swift",
+        "apps/android/app/src/main/java/com/healthmd/domain/registry/HealthMdCoreRegistryAdapter.kt"
+      ]
+    },
+    {
+      "id": "core.shared-rust-profile-engine",
+      "name": "Shared Rust output profile engine",
+      "classification": "planned",
+      "summary": "Run deterministic post-capture modeling and serialization through the shared Rust core on both native products.",
+      "profiles": [
+        "apple-v8",
+        "android-frozen-v4",
+        "android-analytical-v5"
+      ],
+      "platforms": {
+        "apple": {
+          "state": "planned",
+          "target": "Migrate provider-free Apple v8 through legacy, shadow, and Rust profile-scoped gates while provider sections remain native-authoritative."
+        },
+        "android": {
+          "state": "planned",
+          "target": "Migrate frozen v4 and analytical v5 independently through legacy, shadow, and Rust profile-scoped gates."
+        }
+      },
+      "evidence": [
+        "docs/architecture/adr-0001-shared-rust-uniffi-core.md"
+      ]
+    }
+  ]
+}

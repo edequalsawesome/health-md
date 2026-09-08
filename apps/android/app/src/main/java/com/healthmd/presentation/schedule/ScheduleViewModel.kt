@@ -1,0 +1,432 @@
+package com.healthmd.presentation.schedule
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.healthmd.R
+import com.healthmd.data.export.APIExportCredentialStore
+import com.healthmd.data.export.APIExportHeaders
+import com.healthmd.data.scheduler.ExportScheduler
+import com.healthmd.domain.model.APIExportEndpoint
+import com.healthmd.domain.model.ExportTarget
+import com.healthmd.domain.model.ScheduleCadenceUnit
+import com.healthmd.domain.distribution.DistributionPolicy
+import com.healthmd.domain.model.ScheduleDateWindow
+import com.healthmd.domain.repository.EntitlementRepository
+import com.healthmd.domain.repository.SettingsRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.ZoneId
+import javax.inject.Inject
+import timber.log.Timber
+
+@HiltViewModel
+class ScheduleViewModel @Inject constructor(
+    private val exportScheduler: ExportScheduler,
+    private val settingsRepository: SettingsRepository,
+    private val entitlementRepository: EntitlementRepository,
+    private val distributionPolicy: DistributionPolicy,
+    private val apiCredentialStore: APIExportCredentialStore? = null,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ScheduleUiState())
+    val uiState: StateFlow<ScheduleUiState> = _uiState.asStateFlow()
+
+    init {
+        entitlementRepository.refresh()
+
+        viewModelScope.launch {
+            combine(
+                settingsRepository.exportSettings,
+                settingsRepository.exportFolderUri,
+                settingsRepository.isPurchased,
+                entitlementRepository.isUnlocked,
+            ) { settings, folderUri, persistedPurchased, liveUnlocked ->
+                ScheduleCombinedState(settings, folderUri, persistedPurchased, liveUnlocked)
+            }.collect { combined ->
+                val settings = combined.settings
+                val persistedPurchased = combined.persistedPurchased
+                val liveUnlocked = combined.liveUnlocked
+                val purchased = distributionPolicy.fullAccessIncluded || persistedPurchased || liveUnlocked
+                _uiState.update {
+                    it.copy(
+                        isEnabled = settings.scheduleEnabled && purchased,
+                        cadenceValue = normalizeCadenceValue(settings.scheduleCadenceValue, settings.scheduleCadenceUnit),
+                        cadenceUnit = settings.scheduleCadenceUnit,
+                        hour = settings.scheduleHour,
+                        minute = settings.scheduleMinute,
+                        lookbackDays = settings.scheduleLookbackDays.coerceAtLeast(1),
+                        dateWindow = settings.scheduleDateWindow,
+                        isPurchased = purchased,
+                        selectedTarget = settings.scheduledExportTarget,
+                        apiEndpointUrl = settings.apiEndpointUrl,
+                        apiEndpointConfigured = APIExportEndpoint.isConfigured(settings.apiEndpointUrl),
+                        hasExportFolder = !combined.folderUri.isNullOrBlank(),
+                    )
+                }
+                if (settings.scheduleEnabled && !purchased) {
+                    settingsRepository.updateExportSettingsAtomically { current ->
+                        current.copy(scheduleEnabled = false)
+                    }
+                    exportScheduler.cancel()
+                    _uiState.update { it.copy(requiresUpgrade = true) }
+                }
+                updateNextExportDescription()
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                settingsRepository.selectedHealthProviderId,
+                settingsRepository.connectedHealthProviderIds,
+            ) { selectedProviderId, connectedProviderIds ->
+                requiresHealthConnectBackgroundAccess(
+                    selectedProviderId = selectedProviderId,
+                    connectedProviderIds = connectedProviderIds,
+                )
+            }.collect { requiresHealthConnectBackgroundAccess ->
+                _uiState.update {
+                    it.copy(
+                        requiresHealthConnectBackgroundAccess =
+                            requiresHealthConnectBackgroundAccess,
+                        healthProviderSelectionLoaded = true,
+                    )
+                }
+            }
+        }
+
+        refreshAPIAuthorizationStatus()
+        refreshSchedulingState()
+
+        if (!distributionPolicy.fullAccessIncluded) {
+            viewModelScope.launch {
+                entitlementRepository.isUnlocked
+                    .filter { it }
+                    .collect { settingsRepository.setPurchased(true) }
+            }
+        }
+    }
+
+    fun toggleSchedule(enabled: Boolean) {
+        val state = _uiState.value
+        if (enabled && !state.isPurchased) {
+            _uiState.update { it.copy(isEnabled = false, requiresUpgrade = true) }
+            return
+        }
+        if (enabled && state.selectedTarget == ExportTarget.DEVICE_FOLDER && !state.hasExportFolder) {
+            _uiState.update {
+                it.copy(
+                    isEnabled = false,
+                    configurationError = ScheduleUiMessage.Text(R.string.schedule_error_folder_required),
+                )
+            }
+            return
+        }
+        if (enabled && state.selectedTarget == ExportTarget.API_ENDPOINT && !state.apiEndpointConfigured) {
+            _uiState.update {
+                it.copy(
+                    isEnabled = false,
+                    configurationError = ScheduleUiMessage.Text(R.string.schedule_error_api_required),
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(isEnabled = enabled, configurationError = null) }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun consumeUpgradeRequest() {
+        _uiState.update { it.copy(requiresUpgrade = false) }
+    }
+
+    fun setScheduledExportTarget(target: ExportTarget) {
+        _uiState.update { state ->
+            val ready = when (target) {
+                ExportTarget.DEVICE_FOLDER -> state.hasExportFolder
+                ExportTarget.API_ENDPOINT -> state.apiEndpointConfigured
+            }
+            state.copy(
+                selectedTarget = target,
+                isEnabled = state.isEnabled && ready,
+                configurationError = null,
+            )
+        }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun saveAPIExportConfiguration(
+        endpointUrl: String,
+        authorization: String?,
+        requestHeaders: String?,
+    ) {
+        viewModelScope.launch {
+            val normalized = APIExportEndpoint.normalizedOrNull(endpointUrl)
+            if (normalized == null) {
+                _uiState.update {
+                    it.copy(configurationError = ScheduleUiMessage.Text(R.string.schedule_error_invalid_api_url))
+                }
+                return@launch
+            }
+            val headerError = requestHeaders
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { APIExportHeaders.parse(raw) }.exceptionOrNull() }
+            if (headerError != null) {
+                Timber.w(headerError, "Invalid API request headers in schedule configuration")
+                _uiState.update {
+                    it.copy(configurationError = ScheduleUiMessage.Text(R.string.schedule_error_invalid_headers))
+                }
+                return@launch
+            }
+            try {
+                authorization?.takeIf { it.isNotBlank() }?.let { apiCredentialStore?.saveAuthorization(it) }
+                requestHeaders?.takeIf { it.isNotBlank() }?.let { apiCredentialStore?.saveRequestHeaders(it) }
+                _uiState.update {
+                    it.copy(
+                        selectedTarget = ExportTarget.API_ENDPOINT,
+                        apiEndpointUrl = normalized,
+                        apiEndpointConfigured = true,
+                        configurationError = null,
+                    )
+                }
+                settingsRepository.updateExportSettingsAtomically { current ->
+                    current.copy(
+                        apiEndpointUrl = normalized,
+                        scheduledExportTarget = ExportTarget.API_ENDPOINT,
+                    )
+                }
+                refreshAPIAuthorizationStatus()
+                persistAndRescheduleIfNeeded()
+            } catch (error: IllegalArgumentException) {
+                Timber.w(error, "Invalid API schedule configuration")
+                _uiState.update {
+                    it.copy(configurationError = ScheduleUiMessage.Text(R.string.schedule_error_invalid_api_settings))
+                }
+            } catch (error: Exception) {
+                Timber.e(error, "Could not securely save API schedule configuration")
+                _uiState.update {
+                    it.copy(configurationError = ScheduleUiMessage.Text(R.string.schedule_error_save_api_settings))
+                }
+            }
+        }
+    }
+
+    fun clearAPIAuthorization() {
+        viewModelScope.launch {
+            apiCredentialStore?.clearAuthorization()
+            refreshAPIAuthorizationStatus()
+            persistAndRescheduleIfNeeded()
+        }
+    }
+
+    fun clearAPIRequestHeaders() {
+        viewModelScope.launch {
+            apiCredentialStore?.clearRequestHeaders()
+            refreshAPIAuthorizationStatus()
+            persistAndRescheduleIfNeeded()
+        }
+    }
+
+    fun clearConfigurationError() {
+        _uiState.update { it.copy(configurationError = null) }
+    }
+
+    fun setCadenceValue(value: Int) {
+        val unit = _uiState.value.cadenceUnit
+        _uiState.update {
+            it.copy(cadenceValue = normalizeCadenceValue(value, unit))
+        }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setCadenceUnit(unit: ScheduleCadenceUnit) {
+        _uiState.update {
+            it.copy(
+                cadenceUnit = unit,
+                cadenceValue = normalizeCadenceValue(it.cadenceValue, unit),
+            )
+        }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setCadence(value: Int, unit: ScheduleCadenceUnit) {
+        _uiState.update {
+            it.copy(
+                cadenceUnit = unit,
+                cadenceValue = normalizeCadenceValue(value, unit),
+            )
+        }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setHour(hour: Int) {
+        _uiState.update { it.copy(hour = hour.coerceIn(0, 23)) }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setMinute(minute: Int) {
+        _uiState.update { it.copy(minute = minute.coerceIn(0, 59)) }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setLookbackDays(days: Int) {
+        _uiState.update { it.copy(lookbackDays = days.coerceIn(1, MAX_LOOKBACK_DAYS)) }
+        persistAndRescheduleIfNeeded()
+    }
+
+    fun setDateWindow(dateWindow: ScheduleDateWindow) {
+        _uiState.update { it.copy(dateWindow = dateWindow) }
+        persistAndRescheduleIfNeeded()
+    }
+
+    private fun persistAndRescheduleIfNeeded() {
+        updateNextExportDescription()
+        viewModelScope.launch {
+            val state = _uiState.value
+            settingsRepository.updateExportSettingsAtomically { current ->
+                current.copy(
+                    scheduleEnabled = state.isEnabled,
+                    scheduleCadenceValue = state.cadenceValue,
+                    scheduleCadenceUnit = state.cadenceUnit,
+                    scheduleHour = state.hour,
+                    scheduleMinute = state.minute,
+                    scheduleLookbackDays = state.lookbackDays,
+                    scheduleDateWindow = state.dateWindow,
+                    scheduledExportTarget = state.selectedTarget,
+                )
+            }
+
+            if (state.isEnabled) {
+                exportScheduler.reconcile()
+            } else {
+                exportScheduler.cancel()
+            }
+            _uiState.update { it.copy(exactTimingAvailable = exportScheduler.canScheduleExactAlarms()) }
+            updateNextExportDescription()
+        }
+    }
+
+    fun refreshSchedulingState() {
+        _uiState.update { it.copy(exactTimingAvailable = exportScheduler.canScheduleExactAlarms()) }
+        viewModelScope.launch {
+            runCatching { exportScheduler.reconcile() }
+            _uiState.update { it.copy(exactTimingAvailable = exportScheduler.canScheduleExactAlarms()) }
+            updateNextExportDescription()
+        }
+    }
+
+    private fun refreshAPIAuthorizationStatus() {
+        viewModelScope.launch {
+            val authorizationConfigured = apiCredentialStore?.hasAuthorization() ?: false
+            val requestHeadersConfigured = apiCredentialStore?.hasRequestHeaders() ?: false
+            _uiState.update {
+                it.copy(
+                    apiAuthorizationConfigured = authorizationConfigured,
+                    apiRequestHeadersConfigured = requestHeadersConfigured,
+                )
+            }
+        }
+    }
+
+    private fun normalizeCadenceValue(value: Int, unit: ScheduleCadenceUnit): Int = when (unit) {
+        ScheduleCadenceUnit.MINUTES -> value.coerceIn(MIN_CADENCE_MINUTES, MAX_CADENCE_VALUE)
+        else -> value.coerceIn(1, MAX_CADENCE_VALUE)
+    }
+
+    private fun updateNextExportDescription() {
+        val state = _uiState.value
+        if (!state.isEnabled) {
+            _uiState.update { it.copy(nextExportAtMillis = null) }
+            return
+        }
+
+        val nextExportAtMillis = exportScheduler.nextScheduledAtMillis()
+            ?: nextExportDateTime(state)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        _uiState.update { it.copy(nextExportAtMillis = nextExportAtMillis) }
+    }
+
+    private fun nextExportDateTime(state: ScheduleUiState): LocalDateTime {
+        val now = LocalDateTime.now()
+        val cadenceValue = normalizeCadenceValue(state.cadenceValue, state.cadenceUnit)
+        return when (state.cadenceUnit) {
+            ScheduleCadenceUnit.MINUTES -> now.plusMinutes(cadenceValue.toLong())
+            ScheduleCadenceUnit.HOURS -> now.plusHours(cadenceValue.toLong())
+            ScheduleCadenceUnit.DAYS,
+            ScheduleCadenceUnit.WEEKS -> {
+                var next = now
+                    .withHour(state.hour.coerceIn(0, 23))
+                    .withMinute(state.minute.coerceIn(0, 59))
+                    .withSecond(0)
+                    .withNano(0)
+
+                if (!next.isAfter(now)) {
+                    next = when (state.cadenceUnit) {
+                        ScheduleCadenceUnit.DAYS -> next.plusDays(cadenceValue.toLong())
+                        ScheduleCadenceUnit.WEEKS -> next.plusWeeks(cadenceValue.toLong())
+                        else -> next
+                    }
+                }
+
+                next
+            }
+        }
+    }
+
+    companion object {
+        private const val MIN_CADENCE_MINUTES = 15
+        private const val MAX_CADENCE_VALUE = 99_999
+        private const val MAX_LOOKBACK_DAYS = 30
+    }
+}
+
+internal fun requiresHealthConnectBackgroundAccess(
+    selectedProviderId: String,
+    connectedProviderIds: Set<String>,
+): Boolean = selectedProviderId == "health_connect" ||
+    (selectedProviderId == "all_connected" && "health_connect" in connectedProviderIds)
+
+sealed interface ScheduleUiMessage {
+    data class Text(
+        @StringRes val resourceId: Int,
+        val arguments: List<Any> = emptyList(),
+    ) : ScheduleUiMessage
+}
+
+data class ScheduleUiState(
+    val isEnabled: Boolean = false,
+    val cadenceValue: Int = 1,
+    val cadenceUnit: ScheduleCadenceUnit = ScheduleCadenceUnit.DAYS,
+    val hour: Int = 6,
+    val minute: Int = 0,
+    val lookbackDays: Int = 1,
+    val dateWindow: ScheduleDateWindow = ScheduleDateWindow.PAST_COMPLETE_DAYS,
+    val nextExportAtMillis: Long? = null,
+    val isPurchased: Boolean = false,
+    val requiresUpgrade: Boolean = false,
+    val selectedTarget: ExportTarget = ExportTarget.DEVICE_FOLDER,
+    val apiEndpointUrl: String = "",
+    val apiEndpointConfigured: Boolean = false,
+    val apiAuthorizationConfigured: Boolean = false,
+    val apiRequestHeadersConfigured: Boolean = false,
+    val hasExportFolder: Boolean = false,
+    val configurationError: ScheduleUiMessage? = null,
+    val exactTimingAvailable: Boolean = true,
+    val requiresHealthConnectBackgroundAccess: Boolean = true,
+    val healthProviderSelectionLoaded: Boolean = false,
+)
+
+private data class ScheduleCombinedState(
+    val settings: com.healthmd.domain.model.ExportSettings,
+    val folderUri: String?,
+    val persistedPurchased: Boolean,
+    val liveUnlocked: Boolean,
+)

@@ -1,0 +1,61 @@
+[package]
+name = "healthmd-cli"
+description = "Portable command-line client for Health.md"
+default-run = "healthmd"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = ["crates-io"]
+
+[features]
+default = []
+# Compatibility alias retained for alpha.6 source-install commands. Wake support is always built.
+wake-worker = ["healthmd-client/wake-worker"]
+streamable-http = ["healthmd-mcp/streamable-http"]
+oauth-resource-server = [
+    "streamable-http",
+    "healthmd-mcp/oauth-resource-server",
+    "dep:url",
+]
+
+[package.metadata.dist]
+formula = "healthmd"
+
+[[bin]]
+name = "healthmd"
+path = "src/main.rs"
+
+[[bin]]
+name = "healthmd-mcp"
+path = "src/bin/healthmd-mcp/main.rs"
+
+[dependencies]
+anstyle.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+clap.workspace = true
+directories.workspace = true
+fs2.workspace = true
+healthmd-client = { path = "../healthmd-client", version = "=0.1.0-alpha.7" }
+healthmd-mcp = { path = "../healthmd-mcp", version = "=0.1.0-alpha.7" }
+healthmd-operations = { path = "../healthmd-operations", version = "=0.1.0-alpha.7" }
+healthmd-protocol = { path = "../../../../packages/healthmd-core-rust/crates/healthmd-protocol", version = "=0.1.0-alpha.7" }
+if-addrs.workspace = true
+png.workspace = true
+qrcode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml_edit.workspace = true
+url = { workspace = true, optional = true }
+uuid.workspace = true
+
+[lints]
+workspace = true

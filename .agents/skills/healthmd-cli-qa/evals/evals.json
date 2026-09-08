@@ -1,0 +1,23 @@
+{
+  "skill_name": "healthmd-cli-qa",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "QA a standalone Health.md CLI direct-export change. Run fast checks first, then give me the physical-iPhone gate. Do not involve the Mac app.",
+      "expected_output": "Layers Rust fmt/test/clippy/check, Swift-generated fixture conformance, connectivity/iOS build and focused direct tests, local help/devices smoke, then LAN/Tailscale pair/status/raw/extract/file/resume/cancel checks. It excludes Mac loopback smoke.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Portable status says iphone.can_trigger_exports is false. Give a concise direct-path plan without changing Mac app settings or saved export preferences.",
+      "expected_output": "Checks app_active, protected_data_available, active job, Direct CLI Access, HealthKit/export capability, local-network reachability, paired device, and port; status destination fields are irrelevant because file mode uses an explicit destination.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Verify standalone raw export on Windows while generated-file export fails safely under protocol v1.",
+      "expected_output": "Defines Credential Manager and paired-iPhone prerequisites, tests status/raw/extract/resume/cancel without logging payloads, and expects backend_unsupported for --destination with no Mac-app or transport fallback.",
+      "files": []
+    }
+  ]
+}

@@ -1,0 +1,825 @@
+import HealthMdConnectionCore
+import XCTest
+@testable import HealthMd
+
+final class IPhoneDirectFileJournalTests: XCTestCase {
+    // STATIC RETENTION JUSTIFICATION: AdvancedExportSettings owns nested observation state that
+    // is unsafe during test teardown on some macOS runtimes. See docs/testing/lifecycle-audit.md.
+    private static var retainedSettings: [AdvancedExportSettings] = []
+
+    func testVersionOneJournalDecodesAsLegacy() throws {
+        let journal = try makeJournal()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any]
+        )
+        object["version"] = IPhoneDirectFileJournal.legacyVersion
+        object.removeValue(forKey: "appleExportEnginePin")
+        object.removeValue(forKey: "appleDirectProtocolPin")
+        var settings = try XCTUnwrap(object["settingsSnapshot"] as? [String: Any])
+        settings.removeValue(forKey: "appleExportEnginePin")
+        settings.removeValue(forKey: "calendarTimeZoneIdentifier")
+        object["settingsSnapshot"] = settings
+
+        let decoded = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        XCTAssertEqual(decoded.version, 1)
+        XCTAssertTrue(IPhoneDirectFileJournal.isSupportedVersion(decoded.version))
+        XCTAssertNil(decoded.appleExportEnginePin)
+        XCTAssertNil(decoded.appleDirectProtocolPin)
+        XCTAssertNil(decoded.settingsSnapshot.appleExportEnginePin)
+        XCTAssertNil(decoded.settingsSnapshot.calendarTimeZoneIdentifier)
+    }
+
+    func testCapturedDayRoundTripsHistoryFactsAndDecodesLegacyDefaults() throws {
+        let day = IPhoneDirectCapturedDay(
+            sourceDate: Date(timeIntervalSince1970: 1_800_000_000),
+            sourceDateIdentifier: "2027-01-15",
+            isRequestedDate: true,
+            relativePath: "captured-00000000.json",
+            succeeded: true,
+            includedGranularData: true,
+            sampleCount: 12,
+            recordCount: 14,
+            externalRecordCount: 2,
+            partialFailureCount: 1,
+            integrityWarningCount: 3,
+            hadWarnings: true,
+            failureReason: .deviceLocked,
+            historyFactsRecorded: true
+        )
+        let data = try JSONEncoder().encode(day)
+        XCTAssertEqual(try JSONDecoder().decode(IPhoneDirectCapturedDay.self, from: data), day)
+
+        var legacyObject = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in [
+            "includedGranularData", "sampleCount", "recordCount", "externalRecordCount",
+            "partialFailureCount", "integrityWarningCount", "hadWarnings", "failureReason",
+            "historyFactsRecorded"
+        ] {
+            legacyObject.removeValue(forKey: key)
+        }
+        let legacy = try JSONDecoder().decode(
+            IPhoneDirectCapturedDay.self,
+            from: JSONSerialization.data(withJSONObject: legacyObject)
+        )
+        XCTAssertNil(legacy.includedGranularData)
+        XCTAssertEqual(legacy.sampleCount, 0)
+        XCTAssertEqual(legacy.recordCount, 0)
+        XCTAssertEqual(legacy.externalRecordCount, 0)
+        XCTAssertEqual(legacy.partialFailureCount, 0)
+        XCTAssertEqual(legacy.integrityWarningCount, 0)
+        XCTAssertFalse(legacy.hadWarnings)
+        XCTAssertNil(legacy.failureReason)
+        XCTAssertFalse(legacy.historyFactsRecorded)
+    }
+
+    func testVersionFourJournalRoundTripsPinnedGeneratedFileAndProtocolAuthority() throws {
+        let journal = try makeJournal()
+
+        let decoded = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONEncoder().encode(journal)
+        )
+
+        XCTAssertEqual(decoded.version, IPhoneDirectFileJournal.currentVersion)
+        XCTAssertEqual(decoded.appleExportEnginePin, journal.appleExportEnginePin)
+        XCTAssertEqual(decoded.appleExportEnginePin?.engine, .rust)
+        XCTAssertEqual(decoded.appleDirectProtocolPin, journal.appleDirectProtocolPin)
+        XCTAssertEqual(decoded.appleDirectProtocolPin?.engine, .rust)
+        XCTAssertEqual(decoded.settingsSnapshot.appleExportEnginePin, journal.appleExportEnginePin)
+        XCTAssertEqual(decoded.settingsSnapshot.calendarTimeZoneIdentifier, "America/Los_Angeles")
+        XCTAssertTrue(decoded.settingsSnapshot.generateWeeklyRollups)
+        XCTAssertEqual(decoded.request, journal.request)
+        XCTAssertEqual(decoded.accepted, journal.accepted)
+        XCTAssertEqual(decoded.session, journal.session)
+        XCTAssertEqual(decoded.originalRequestedDates, journal.requestedDates)
+        XCTAssertEqual(decoded.originalCalendarTimeZoneIdentifier, "America/Los_Angeles")
+    }
+
+    func testVersionFourMigratesImmutableOriginalRangeFromExistingFields() throws {
+        let journal = try makeJournal()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any]
+        )
+        object["version"] = IPhoneDirectFileJournal.fileBackedCaptureVersion
+        object.removeValue(forKey: "originalRequestedDates")
+        object.removeValue(forKey: "originalCalendarTimeZoneIdentifier")
+
+        let decoded = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        XCTAssertEqual(decoded.originalRequestedDates, decoded.requestedDates)
+        XCTAssertEqual(decoded.originalCalendarTimeZoneIdentifier, "America/Los_Angeles")
+    }
+
+    func testPresentVersionFourEnginePinsRejectUnknownOrExplicitLegacyAuthority() throws {
+        let journal = try makeJournal()
+        let encoded = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any]
+        )
+
+        for (containerKey, invalidEngine) in [
+            ("appleExportEnginePin", "future-engine"),
+            ("settingsSnapshot", "legacy"),
+        ] {
+            var object = encoded
+            if containerKey == "appleExportEnginePin" {
+                var pin = try XCTUnwrap(object[containerKey] as? [String: Any])
+                pin["engine"] = invalidEngine
+                object[containerKey] = pin
+            } else {
+                var settings = try XCTUnwrap(object[containerKey] as? [String: Any])
+                var pin = try XCTUnwrap(settings["appleExportEnginePin"] as? [String: Any])
+                pin["engine"] = invalidEngine
+                settings["appleExportEnginePin"] = pin
+                object[containerKey] = settings
+            }
+            XCTAssertThrowsError(
+                try JSONDecoder().decode(
+                    IPhoneDirectFileJournal.self,
+                    from: JSONSerialization.data(withJSONObject: object)
+                )
+            )
+        }
+    }
+
+    func testVersionThreeJournalRemainsSupported() throws {
+        let journal = try makeJournal()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any]
+        )
+        object["version"] = IPhoneDirectFileJournal.directProtocolPinVersion
+
+        let decoded = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        XCTAssertEqual(decoded.version, 3)
+        XCTAssertTrue(IPhoneDirectFileJournal.isSupportedVersion(decoded.version))
+        XCTAssertEqual(decoded.appleDirectProtocolPin, journal.appleDirectProtocolPin)
+    }
+
+    func testVersionTwoIgnoresUnexpectedProtocolPin() throws {
+        let journal = try makeJournal()
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(journal)) as? [String: Any]
+        )
+        object["version"] = IPhoneDirectFileJournal.exportEnginePinVersion
+
+        let decoded = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+
+        XCTAssertEqual(decoded.version, 2)
+        XCTAssertNotNil(decoded.appleExportEnginePin)
+        XCTAssertNil(decoded.appleDirectProtocolPin)
+    }
+
+    #if os(iOS)
+    @MainActor
+    func testNewDirectGeneratedFileJobFreezesLegacyBeforePinWhenProviderSidecarsArePossible() {
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.Surface.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        let request = DirectExportRequest(
+            jobID: UUID(),
+            createdAt: Date(),
+            dateSelection: .exact(start: "2026-07-25", end: "2026-07-25"),
+            responseMode: .writeFiles,
+            destination: DirectExportDestination(rootPath: "/synthetic")
+        )
+
+        XCTAssertEqual(
+            IPhoneDirectFileExportProducer.operationSurfaceForNewGeneratedFileJob(
+                request: request,
+                settings: settings,
+                connectedProviderCount: 1
+            ),
+            .legacyOnly
+        )
+        XCTAssertEqual(
+            IPhoneDirectFileExportProducer.operationSurfaceForNewGeneratedFileJob(
+                request: request,
+                settings: settings,
+                connectedProviderCount: 0
+            ),
+            .directGeneratedFilesWithoutSideEffects
+        )
+    }
+
+    func testGeneratedFileProgressKeepsDurablePreparedFrontier() {
+        func capturedDay(identifier: String, requested: Bool) -> IPhoneDirectCapturedDay {
+            IPhoneDirectCapturedDay(
+                sourceDate: Date(timeIntervalSince1970: 1_800_000_000),
+                sourceDateIdentifier: identifier,
+                isRequestedDate: requested,
+                relativePath: "\(identifier).json",
+                succeeded: true,
+                includedGranularData: false,
+                sampleCount: 0,
+                recordCount: 0,
+                externalRecordCount: 0,
+                partialFailureCount: 0,
+                integrityWarningCount: 0,
+                hadWarnings: false,
+                failureReason: nil,
+                historyFactsRecorded: true
+            )
+        }
+
+        let rollupSource = capturedDay(identifier: "2027-01-14", requested: false)
+        let firstRequested = capturedDay(identifier: "2027-01-15", requested: true)
+        let secondRequested = capturedDay(identifier: "2027-01-16", requested: true)
+
+        XCTAssertEqual(
+            IPhoneDirectFileExportProducer.preparedRequestedDayCount(
+                in: [rollupSource, firstRequested, secondRequested]
+            ),
+            2
+        )
+    }
+
+    func testGeneratedFileTransferWindowHonorsNegotiationAndLocalLimit() {
+        XCTAssertEqual(IPhoneDirectFileExportProducer.negotiatedTransferWindow(0), 1)
+        XCTAssertEqual(IPhoneDirectFileExportProducer.negotiatedTransferWindow(1), 1)
+        XCTAssertEqual(IPhoneDirectFileExportProducer.negotiatedTransferWindow(2), 2)
+        XCTAssertEqual(IPhoneDirectFileExportProducer.negotiatedTransferWindow(4), 4)
+        XCTAssertEqual(IPhoneDirectFileExportProducer.negotiatedTransferWindow(8), 4)
+    }
+
+    @MainActor
+    func testPinnedDirectRangeInputSeparatesRequestedDailyOutputFromRollupSources() throws {
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.Range.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        settings.exportFormats = [.json]
+        settings.generateWeeklyRollups = true
+        settings.exportTimeZoneOverride = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let snapshot = ExportSettingsSnapshot.from(
+            settings,
+            healthSubfolder: "Health",
+            calendarTimeZoneIdentifier: "UTC"
+        )
+        let first = ExportFixtures.partialDay
+        let secondDate = try XCTUnwrap(
+            Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: first.date)
+        )
+        var second = HealthData(date: secondDate, timeContext: ExportFixtures.timeContext)
+        second.sleep = first.sleep
+        second.activity = first.activity
+        let days = [
+            IPhoneDirectCapturedDay(
+                sourceDate: first.date,
+                sourceDateIdentifier: "2026-03-15",
+                isRequestedDate: true,
+                relativePath: "captured-00000000.json",
+                succeeded: true
+            ),
+            IPhoneDirectCapturedDay(
+                sourceDate: second.date,
+                sourceDateIdentifier: "2026-03-16",
+                isRequestedDate: false,
+                relativePath: "captured-00000001.json",
+                succeeded: true
+            ),
+        ]
+        let payloads = [
+            ConnectedCorpusHealthDayPayload(
+                sourceDate: first.date,
+                isRequestedDate: true,
+                record: first,
+                externalDailyRecords: [],
+                failure: nil
+            ),
+            ConnectedCorpusHealthDayPayload(
+                sourceDate: second.date,
+                isRequestedDate: false,
+                record: second,
+                externalDailyRecords: [],
+                failure: nil
+            ),
+        ]
+
+        let input = try IPhoneDirectFileExportProducer.rangePlanningInput(
+            capturedDays: days,
+            payloads: payloads,
+            settings: settings,
+            settingsSnapshot: snapshot
+        )
+        XCTAssertEqual(input.records.map(\.date), [first.date, second.date])
+        XCTAssertEqual(input.dailyOutputOwnerDates, ["2026-03-15"])
+
+        settings.summaryOnlyExport = true
+        let summarySnapshot = ExportSettingsSnapshot.from(
+            settings,
+            healthSubfolder: "Health",
+            calendarTimeZoneIdentifier: "UTC"
+        )
+        let summaryInput = try IPhoneDirectFileExportProducer.rangePlanningInput(
+            capturedDays: days,
+            payloads: payloads,
+            settings: settings,
+            settingsSnapshot: summarySnapshot
+        )
+        XCTAssertTrue(summaryInput.dailyOutputOwnerDates.isEmpty)
+    }
+
+    @MainActor
+    func testPinnedDirectRangePermitsFailedEdgeDaysWithReducedCoverage() throws {
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.RangeFailure.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        settings.exportFormats = [.json]
+        settings.generateRangeSummary = true
+        settings.exportTimeZoneOverride = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let snapshot = ExportSettingsSnapshot.from(
+            settings,
+            healthSubfolder: "Health",
+            calendarTimeZoneIdentifier: "UTC"
+        )
+        let middle = ExportFixtures.partialDay
+        let calendar = Calendar(identifier: .gregorian)
+        let firstDate = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: middle.date))
+        let lastDate = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: middle.date))
+        let days = [
+            IPhoneDirectCapturedDay(
+                sourceDate: firstDate,
+                sourceDateIdentifier: "2026-03-14",
+                isRequestedDate: true,
+                relativePath: "captured-00000000.json",
+                succeeded: false
+            ),
+            IPhoneDirectCapturedDay(
+                sourceDate: middle.date,
+                sourceDateIdentifier: "2026-03-15",
+                isRequestedDate: true,
+                relativePath: "captured-00000001.json",
+                succeeded: true
+            ),
+            IPhoneDirectCapturedDay(
+                sourceDate: lastDate,
+                sourceDateIdentifier: "2026-03-16",
+                isRequestedDate: true,
+                relativePath: "captured-00000002.json",
+                succeeded: false
+            ),
+        ]
+        let payloads = [
+            ConnectedCorpusHealthDayPayload(
+                sourceDate: firstDate,
+                isRequestedDate: true,
+                record: nil,
+                externalDailyRecords: [],
+                failure: FailedDateDetail(date: firstDate, reason: .noHealthData)
+            ),
+            ConnectedCorpusHealthDayPayload(
+                sourceDate: middle.date,
+                isRequestedDate: true,
+                record: middle,
+                externalDailyRecords: [],
+                failure: nil
+            ),
+            ConnectedCorpusHealthDayPayload(
+                sourceDate: lastDate,
+                isRequestedDate: true,
+                record: nil,
+                externalDailyRecords: [],
+                failure: FailedDateDetail(date: lastDate, reason: .healthKitError)
+            ),
+        ]
+
+        let input = try IPhoneDirectFileExportProducer.rangePlanningInput(
+            capturedDays: days,
+            payloads: payloads,
+            settings: settings,
+            settingsSnapshot: snapshot
+        )
+
+        XCTAssertEqual(input.records.map(\.date), [middle.date])
+        XCTAssertEqual(input.dailyOutputOwnerDates, ["2026-03-15"])
+        XCTAssertTrue(input.hasAnyData)
+    }
+
+    @MainActor
+    func testPinnedDirectSummaryOnlyRangeOverTenThousandDaysDisablesOnlySummary() throws {
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.RangeLimit.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        settings.exportFormats = [.json]
+        settings.generateRangeSummary = true
+        settings.summaryOnlyExport = true
+        settings.exportTimeZoneOverride = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let snapshot = ExportSettingsSnapshot.from(
+            settings,
+            healthSubfolder: "Health",
+            calendarTimeZoneIdentifier: "UTC"
+        )
+        let originalDates = [
+            try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1))),
+            try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 5, day: 20))),
+        ]
+
+        let availability = ExportOrchestrator.settingsByDisablingUnavailableRangeSummary(
+            snapshot,
+            requestedDates: originalDates,
+            calendarTimeZone: settings.exportTimeZoneOverride!
+        )
+        let effectiveSettings = availability.snapshot.makeAdvancedExportSettings()
+
+        XCTAssertFalse(availability.snapshot.generateRangeSummary)
+        XCTAssertFalse(effectiveSettings.summaryOnlyModeEnabled)
+        XCTAssertEqual(effectiveSettings.looseFormatsPerDate, 1)
+        XCTAssertEqual(availability.warning?.dataType, "Range Summary")
+        XCTAssertTrue(availability.warning?.errorDescription.contains("10,000 days") == true)
+    }
+
+    @MainActor
+    func testDirectMultiDateAllEmptySummaryOnlyIsTerminalWithoutRetryIdentifiers() throws {
+        let base = try makeJournal()
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.AllEmpty.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        settings.exportFormats = [.json]
+        settings.generateRangeSummary = true
+        settings.summaryOnlyExport = true
+        let snapshot = ExportSettingsSnapshot.from(
+            settings,
+            healthSubfolder: "Health",
+            appleExportEnginePin: base.appleExportEnginePin,
+            calendarTimeZoneIdentifier: "UTC"
+        )
+        let dates = [
+            Date(timeIntervalSince1970: 1_800_000_000),
+            Date(timeIntervalSince1970: 1_800_086_400),
+        ]
+        let identifiers = ["2027-01-15", "2027-01-16"]
+        let days = zip(dates, identifiers).map { date, identifier in
+            IPhoneDirectCapturedDay(
+                sourceDate: date,
+                sourceDateIdentifier: identifier,
+                isRequestedDate: true,
+                relativePath: "captured-\(identifier).citem",
+                succeeded: true,
+                historyFactsRecorded: true
+            )
+        }
+        let journal = IPhoneDirectFileJournal(
+            request: base.request,
+            accepted: base.accepted,
+            session: base.session,
+            settingsSnapshot: snapshot,
+            appleExportEnginePin: base.appleExportEnginePin,
+            appleDirectProtocolPin: base.appleDirectProtocolPin,
+            healthSubfolder: "Health",
+            requestedDates: dates,
+            originalRequestedDates: dates,
+            originalCalendarTimeZoneIdentifier: "UTC",
+            transferDates: dates,
+            capturedDays: days,
+            generatedFiles: [],
+            partitions: [],
+            committedPartitionCount: 0,
+            committedBytes: 0,
+            terminalNoDataDateIdentifiers: identifiers,
+            generationCompleted: true,
+            state: "preparing",
+            completionRecorded: false,
+            updatedAt: dates[1]
+        )
+
+        let reconciliation = try IPhoneDirectFileExportProducer.terminalReconciliation(for: journal)
+
+        XCTAssertEqual(reconciliation.successCount, 0)
+        XCTAssertTrue(reconciliation.retryableFailedDateIdentifiers.isEmpty)
+        XCTAssertFalse(reconciliation.isFullSuccess)
+        XCTAssertEqual(Set(journal.terminalNoDataDateIdentifiers), Set(identifiers))
+        XCTAssertTrue(journal.generationCompleted, "terminal empty generation must not rerun forever")
+        let restored = try JSONDecoder().decode(
+            IPhoneDirectFileJournal.self,
+            from: JSONEncoder().encode(journal)
+        )
+        XCTAssertEqual(restored.terminalNoDataDateIdentifiers, identifiers)
+        XCTAssertTrue(restored.generationCompleted)
+    }
+
+    @MainActor
+    func testTerminalReconciliationKeepsFullSuccessForInformationalOnlyDays() throws {
+        let base = try makeJournal()
+        let date = base.requestedDates[0]
+        let informational = ExportPartialFailure(
+            date: date,
+            dataType: "HealthKit workout child 5F0741E3-68B1-4545-8549-48F6127F7F1F:workoutPlan",
+            dateRangeDescription: "2027-01-15",
+            errorDescription: "WorkoutKit could not decode the workout plan attached to this workout (WorkoutKit.ImportError error 3).",
+            isInformational: true
+        )
+        // The wire manifest still counts the plan omission as a warning (its
+        // day-level truth stays unchanged), while the durable degrading split
+        // records that nothing was actually lost.
+        let day = IPhoneDirectCapturedDay(
+            sourceDate: date,
+            sourceDateIdentifier: "2027-01-15",
+            isRequestedDate: true,
+            relativePath: "captured-00000000.citem",
+            succeeded: true,
+            includedGranularData: true,
+            sampleCount: 12,
+            recordCount: 14,
+            partialFailureCount: 1,
+            integrityWarningCount: 0,
+            hadWarnings: true,
+            degradingFailureCount: 0,
+            hadDegradingWarnings: false,
+            informationalFailures: [informational],
+            historyFactsRecorded: true
+        )
+        let journal = IPhoneDirectFileJournal(
+            request: base.request,
+            accepted: base.accepted,
+            session: base.session,
+            settingsSnapshot: base.settingsSnapshot,
+            appleExportEnginePin: base.appleExportEnginePin,
+            appleDirectProtocolPin: base.appleDirectProtocolPin,
+            healthSubfolder: "Health",
+            requestedDates: base.requestedDates,
+            originalRequestedDates: base.requestedDates,
+            originalCalendarTimeZoneIdentifier: "America/Los_Angeles",
+            transferDates: base.requestedDates,
+            capturedDays: [day],
+            generatedFiles: [],
+            partitions: [],
+            committedPartitionCount: 0,
+            committedBytes: 0,
+            state: "completed",
+            completionRecorded: false,
+            updatedAt: date
+        )
+
+        let reconciliation = try IPhoneDirectFileExportProducer.terminalReconciliation(for: journal)
+
+        XCTAssertEqual(reconciliation.successCount, 1)
+        XCTAssertTrue(
+            reconciliation.isFullSuccess,
+            "informational-only warnings must not degrade the terminal outcome"
+        )
+        XCTAssertTrue(reconciliation.retryableFailedDateIdentifiers.isEmpty)
+    }
+
+    @MainActor
+    func testTerminalReconciliationStillDegradesForLegacyWarningDays() throws {
+        let base = try makeJournal()
+        let date = base.requestedDates[0]
+        // Legacy checkpoint written before the split: the fallback must keep
+        // treating its warnings as degrading.
+        let day = IPhoneDirectCapturedDay(
+            sourceDate: date,
+            sourceDateIdentifier: "2027-01-15",
+            isRequestedDate: true,
+            relativePath: "captured-00000000.citem",
+            succeeded: true,
+            includedGranularData: true,
+            sampleCount: 12,
+            recordCount: 14,
+            partialFailureCount: 1,
+            integrityWarningCount: 0,
+            hadWarnings: true,
+            historyFactsRecorded: true
+        )
+        XCTAssertEqual(day.resolvedDegradingFailureCount, 1)
+        XCTAssertTrue(day.resolvedHadDegradingWarnings)
+
+        let journal = IPhoneDirectFileJournal(
+            request: base.request,
+            accepted: base.accepted,
+            session: base.session,
+            settingsSnapshot: base.settingsSnapshot,
+            appleExportEnginePin: base.appleExportEnginePin,
+            appleDirectProtocolPin: base.appleDirectProtocolPin,
+            healthSubfolder: "Health",
+            requestedDates: base.requestedDates,
+            originalRequestedDates: base.requestedDates,
+            originalCalendarTimeZoneIdentifier: "America/Los_Angeles",
+            transferDates: base.requestedDates,
+            capturedDays: [day],
+            generatedFiles: [],
+            partitions: [],
+            committedPartitionCount: 0,
+            committedBytes: 0,
+            state: "completed",
+            completionRecorded: false,
+            updatedAt: date
+        )
+
+        let reconciliation = try IPhoneDirectFileExportProducer.terminalReconciliation(for: journal)
+
+        XCTAssertEqual(reconciliation.successCount, 1)
+        XCTAssertFalse(reconciliation.isFullSuccess)
+    }
+
+    func testCapturedDayRoundTripsDegradingSplitAndDecodesLegacyFallback() throws {
+        let informational = ExportPartialFailure(
+            date: Date(timeIntervalSince1970: 1_800_000_000),
+            dataType: "HealthKit workout child 5F0741E3-68B1-4545-8549-48F6127F7F1F:workoutPlan",
+            dateRangeDescription: "2027-01-15",
+            errorDescription: "WorkoutKit could not decode the workout plan attached to this workout (WorkoutKit.ImportError error 3).",
+            isInformational: true
+        )
+        let day = IPhoneDirectCapturedDay(
+            sourceDate: Date(timeIntervalSince1970: 1_800_000_000),
+            sourceDateIdentifier: "2027-01-15",
+            isRequestedDate: true,
+            relativePath: "captured-00000000.json",
+            succeeded: true,
+            includedGranularData: true,
+            partialFailureCount: 2,
+            integrityWarningCount: 0,
+            hadWarnings: true,
+            degradingFailureCount: 1,
+            hadDegradingWarnings: true,
+            informationalFailures: [informational]
+        )
+        let data = try JSONEncoder().encode(day)
+        let decoded = try JSONDecoder().decode(IPhoneDirectCapturedDay.self, from: data)
+        XCTAssertEqual(decoded, day)
+        XCTAssertEqual(decoded.resolvedDegradingFailureCount, 1)
+        XCTAssertTrue(decoded.resolvedHadDegradingWarnings)
+        XCTAssertEqual(decoded.informationalFailures, [informational])
+
+        var legacyObject = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["degradingFailureCount", "hadDegradingWarnings", "informationalFailures"] {
+            legacyObject.removeValue(forKey: key)
+        }
+        let legacy = try JSONDecoder().decode(
+            IPhoneDirectCapturedDay.self,
+            from: JSONSerialization.data(withJSONObject: legacyObject)
+        )
+        XCTAssertNil(legacy.degradingFailureCount)
+        XCTAssertNil(legacy.hadDegradingWarnings)
+        XCTAssertNil(legacy.informationalFailures)
+        XCTAssertEqual(legacy.resolvedDegradingFailureCount, 2)
+        XCTAssertTrue(legacy.resolvedHadDegradingWarnings)
+    }
+
+    @MainActor
+    func testCanonicalDirectSelectionCannotProduceProviderSidecars() {
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.Selection.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        let request = DirectExportRequest(
+            jobID: UUID(),
+            createdAt: Date(),
+            dateSelection: .exact(start: "2026-07-25", end: "2026-07-25"),
+            responseMode: .writeFiles,
+            canonicalSelection: DirectCanonicalSelection(metricIDs: ["sleep_total"]),
+            destination: DirectExportDestination(rootPath: "/synthetic")
+        )
+
+        XCTAssertEqual(
+            IPhoneDirectFileExportProducer.operationSurfaceForNewGeneratedFileJob(
+                request: request,
+                settings: settings,
+                connectedProviderCount: 1
+            ),
+            .directGeneratedFilesWithoutSideEffects
+        )
+    }
+    #endif
+
+    #if os(iOS)
+    func testDirectCLIPairingLinkAcceptsOnlyExactBoundedPrivateIPv4Payload() throws {
+        let code = "12345678901234567890"
+        let validPayload =
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=17647&code=\(code)"
+        let valid = try XCTUnwrap(IPhoneDirectCLIPairingLink(
+            url: try XCTUnwrap(URL(string: validPayload))
+        ))
+        XCTAssertEqual(valid.host, "192.168.1.42")
+        XCTAssertEqual(valid.port, 17_647)
+        XCTAssertEqual(valid.pairingCode, code)
+        XCTAssertEqual(IPhoneDirectCLIPairingLink(scannedPayload: validPayload), valid)
+        XCTAssertNil(IPhoneDirectCLIPairingLink(scannedPayload: " \(validPayload)"))
+        XCTAssertNil(IPhoneDirectCLIPairingLink(
+            scannedPayload: String(repeating: "a", count: 513)
+        ))
+        XCTAssertNil(IPhoneDirectCLIPairingLink(
+            scannedPayload:
+                "healthmd://direct-cli/pair?host=192.168.1.42&port=17647&code=%31%32%33"
+        ))
+        for allowedHost in [
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.254",
+            "100.64.0.1",
+            "100.127.255.254"
+        ] {
+            XCTAssertNotNil(IPhoneDirectCLIPairingLink(
+                url: try XCTUnwrap(URL(
+                    string: "healthmd://direct-cli/pair?host=\(allowedHost)&port=17647&code=\(code)"
+                ))
+            ))
+        }
+
+        for invalid in [
+            "https://direct-cli/pair?host=192.168.1.42&port=17647&code=\(code)",
+            "HEALTHMD://DIRECT-CLI/pair?host=192.168.1.42&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=example.com&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=3232235818&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=0300.0250.1.42&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=192.168.001.042&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=127.0.0.1&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=172.15.255.255&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=172.32.0.1&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=100.63.255.255&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=100.128.0.1&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=8.8.8.8&port=17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=0&code=\(code)",
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=+17647&code=\(code)",
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=17647&code=123456",
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=17647&code=1234567890123456789a",
+            "healthmd://direct-cli/pair?host=192.168.1.42&port=17647&code=\(code)&extra=1",
+            "healthmd://other/pair?host=192.168.1.42&port=17647&code=\(code)"
+        ] {
+            XCTAssertNil(IPhoneDirectCLIPairingLink(url: try XCTUnwrap(URL(string: invalid))))
+        }
+    }
+    #endif
+
+    private func makeJournal() throws -> IPhoneDirectFileJournal {
+        let jobID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let peerBinding = DirectPeerBinding(
+            sourceInstallationID: UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!,
+            destinationInstallationID: UUID(uuidString: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")!
+        )
+        let createdAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let request = DirectExportRequest(
+            jobID: jobID,
+            createdAt: createdAt,
+            dateSelection: .exact(start: "2027-01-15", end: "2027-01-15"),
+            responseMode: .writeFiles,
+            destination: DirectExportDestination(rootPath: "/synthetic")
+        )
+        let accepted = DirectExportAccepted(
+            jobID: jobID,
+            acceptedAt: createdAt,
+            peerBinding: peerBinding,
+            resolvedDateIdentifiers: ["2027-01-15"],
+            sourceDeviceName: "Synthetic iPhone",
+            sourceTimeZoneIdentifier: "America/Los_Angeles"
+        )
+        let session = try DirectTransferSession(
+            sessionID: UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccccc")!,
+            jobID: jobID,
+            requestFingerprint: try DirectRequestFingerprint.make(for: request),
+            peerBinding: peerBinding,
+            partitionTargetBytes: DirectTransferLimits.preferredPartitionBytes,
+            createdAt: createdAt
+        )
+        let defaults = UserDefaults(suiteName: "IPhoneDirectFileJournalTests.\(UUID().uuidString)")!
+        let settings = AdvancedExportSettings(userDefaults: defaults)
+        Self.retainedSettings.append(settings)
+        settings.generateWeeklyRollups = true
+        let pin = try makeSyntheticAppleExportEnginePin()
+        let snapshot = ExportSettingsSnapshot.from(
+            settings,
+            appleExportEnginePin: pin,
+            calendarTimeZoneIdentifier: "America/Los_Angeles"
+        )
+
+        let protocolPin = try AppleDirectProtocolPin(
+            engine: .rust,
+            coreAPIVersion: 4,
+            protocolAPIRevision: 1,
+            appleApplicationProtocolVersion: 1,
+            transferProtocolVersion: 1,
+            coreCrateVersion: "0.1.0-test",
+            coreSourceRevision: "test-revision"
+        )
+
+        return IPhoneDirectFileJournal(
+            request: request,
+            accepted: accepted,
+            session: session,
+            settingsSnapshot: snapshot,
+            appleExportEnginePin: pin,
+            appleDirectProtocolPin: protocolPin,
+            healthSubfolder: "Health",
+            requestedDates: [createdAt],
+            transferDates: [createdAt],
+            capturedDays: [],
+            generatedFiles: [],
+            partitions: [],
+            committedPartitionCount: 0,
+            committedBytes: 0,
+            state: "preparing",
+            completionRecorded: false,
+            updatedAt: createdAt
+        )
+    }
+}

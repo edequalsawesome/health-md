@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { publishedLocales } from "../i18n/locales.mjs";
+import { routePath } from "../i18n/routes.mjs";
+import { expectedVercelConfig } from "../scripts/build-vercel-config.mjs";
+
+const configSource = await readFile(new URL("../vercel.json", import.meta.url), "utf8");
+const config = JSON.parse(configSource);
+
+test("Vercel config is generated from the locale manifest", async () => {
+  assert.equal(configSource, await expectedVercelConfig());
+});
+
+test("Vercel applies security headers to extensionless and directory routes", () => {
+  const globalHeaders = config.headers.find((entry) => entry.source === "/(.*)");
+  assert.ok(globalHeaders, "global headers must use Vercel's all-route pattern");
+
+  const headers = new Map(
+    globalHeaders.headers.map(({ key, value }) => [key.toLowerCase(), value]),
+  );
+  for (const required of [
+    "content-security-policy",
+    "permissions-policy",
+    "referrer-policy",
+    "x-content-type-options",
+    "x-frame-options",
+  ]) {
+    assert.ok(headers.has(required), `missing ${required}`);
+  }
+});
+
+test("Vercel normalizes duplicate directory and index.html routes", () => {
+  assert.equal(config.trailingSlash, true);
+
+  assert.deepEqual(config.redirects.find((entry) => entry.source === "/index.html"), {
+    source: "/index.html",
+    destination: "/",
+    permanent: true,
+  });
+
+  assert.deepEqual(config.redirects.find((entry) => entry.source === "/:path*/index.html"), {
+    source: "/:path*/index.html",
+    destination: "/:path*/",
+    permanent: true,
+  });
+});
+
+test("Vercel redirects clean legal URLs to the canonical html routes", () => {
+  for (const locale of publishedLocales('legal')) {
+    for (const routeId of ['privacy', 'terms']) {
+      const destination = routePath(routeId, locale.code);
+      const cleanPath = destination.replace(/\.html$/, '');
+      for (const source of [cleanPath, `${cleanPath}/`]) {
+        assert.deepEqual(config.redirects.find((entry) => entry.source === source), {
+          source,
+          destination,
+          permanent: true,
+        }, `missing legal redirect for ${source}`);
+      }
+    }
+  }
+});
+
+test("Vercel preserves canonical directory redirects and immutable docs assets", () => {
+  const localizedRoutes = publishedLocales('redirect').flatMap(({ code }) => [
+    routePath('home', code).replace(/\/$/, ''),
+    routePath('docsHome', code).replace(/\/$/, ''),
+  ]);
+  for (const route of ["/docs", ...localizedRoutes, "/blog", "/visualizations"]) {
+    const redirect = config.redirects.find((entry) => entry.source === route);
+    assert.deepEqual(redirect, {
+      source: route,
+      destination: `${route}/`,
+      permanent: true,
+    });
+  }
+
+  for (const source of ["/docs/data-reference", "/docs/data-reference/"]) {
+    assert.deepEqual(config.redirects.find((entry) => entry.source === source), {
+      source,
+      destination: "/docs/reference/",
+      permanent: true,
+    });
+  }
+
+  const astroAssets = config.headers.find(
+    (entry) => entry.source === "/_astro/(.*)",
+  );
+  assert.deepEqual(astroAssets?.headers, [
+    {
+      key: "Cache-Control",
+      value: "public, max-age=31536000, immutable",
+    },
+  ]);
+});

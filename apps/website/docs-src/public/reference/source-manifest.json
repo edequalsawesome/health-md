@@ -1,0 +1,2085 @@
+{
+  "format": "healthmd.reference-source",
+  "format_version": 1,
+  "app_repository_url": "https://github.com/CodyBontecou/health-md.git",
+  "source_app_commit": null,
+  "source_revision_strategy": "content-addressed docs/reference tree; commit omitted to avoid same-commit self-reference",
+  "docs_reference_git_tree": "cdead2ecf56fa8cc76321fa67fe4f150a69afaff",
+  "aggregate": {
+    "algorithm": "SHA-256",
+    "digest": "f5b3274835192ad6ccfaf1aba69c4b821b74ff901c8e682001866d48ef55d799",
+    "canonicalization": "For each source file sorted by path: UTF-8 path, NUL, decimal byte count, NUL, lowercase SHA-256, LF."
+  },
+  "schemas": [
+    {
+      "identifier": "healthmd.api_export",
+      "versions": [
+        1,
+        2
+      ]
+    },
+    {
+      "identifier": "healthmd.evidence_packet",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.external_provider_daily",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.health_data",
+      "versions": [
+        8
+      ]
+    },
+    {
+      "identifier": "healthmd.healthkit_records",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.provider.whoop_daily",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.query_error",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.query_request",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.query_response",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.raw_result",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "identifier": "healthmd.rollup_summary",
+      "versions": [
+        8,
+        9
+      ]
+    }
+  ],
+  "counts": {
+    "source_files": 109,
+    "handwritten_markdown_pages": 13,
+    "generated_artifacts": 96,
+    "generated_json_artifacts": 54,
+    "generated_markdown_artifacts": 37,
+    "generated_csv_artifacts": 5,
+    "rendered_source_pages": 26,
+    "generated_landing_pages": 6,
+    "rendered_pages": 32,
+    "raw_artifacts": 96
+  },
+  "files": [
+    {
+      "path": "api-and-cli.md",
+      "bytes": 28785,
+      "sha256": "ae8a862d5752e572f5ab607638ecda8bb2a8280a6b8d81f0761739fed8131bd3",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/api-and-cli/",
+        "raw": null
+      }
+    },
+    {
+      "path": "canonical-healthkit-records.md",
+      "bytes": 11009,
+      "sha256": "9620f04e7eed088078d243fdff8a1137d46e8b2dcff2eacee5e787b96ab9a1d4",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/canonical-healthkit-records/",
+        "raw": null
+      }
+    },
+    {
+      "path": "connected-mac-iphone-protocol.md",
+      "bytes": 23011,
+      "sha256": "7e6fd1e8e957a7f0b5fc3398f2d9117e753d74651552f0bcae46034c069a3af2",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/connected-mac-iphone-protocol/",
+        "raw": null
+      }
+    },
+    {
+      "path": "daily-records.md",
+      "bytes": 9470,
+      "sha256": "b70999be6069df28c85e1d535a9bc66ba00621e3ad9b6f8d67b69d7589d8757f",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/daily-records/",
+        "raw": null
+      }
+    },
+    {
+      "path": "data-dictionary-and-rollups.md",
+      "bytes": 6862,
+      "sha256": "aad31ed9f092fab20673e1dbf587c06ff4042e8cc63ec3053000994b0cb50d90",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/data-dictionary-and-rollups/",
+        "raw": null
+      }
+    },
+    {
+      "path": "evidence-packets.md",
+      "bytes": 10403,
+      "sha256": "b20595876d04235e819d03cbef79f147a20d65d7d9d75fabbce897cd001471fa",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/evidence-packets/",
+        "raw": null
+      }
+    },
+    {
+      "path": "export-formats.md",
+      "bytes": 7858,
+      "sha256": "a46988c87c883eb66dcbb42cdd5344fe79733d61d5796c1ad14852202a8aa738",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/export-formats/",
+        "raw": null
+      }
+    },
+    {
+      "path": "generated/README.md",
+      "bytes": 908,
+      "sha256": "8b2e39ed463c2b0417ea89eb0b32d146a30fd5d3c9fe7972fd8862e312e0a3a5",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/readme/",
+        "raw": "/docs/reference/generated/README.md"
+      }
+    },
+    {
+      "path": "generated/automation/agent-evidence-response.json",
+      "bytes": 2525,
+      "sha256": "35a6c7114b3c42a3b388a33609459e1142ef61019dd5bf15a1ed574e6ce5af3d",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/agent-evidence-response.json"
+      }
+    },
+    {
+      "path": "generated/automation/agent-query-error.json",
+      "bytes": 187,
+      "sha256": "73ee1c07fe56b1d94cfce67944b40b7749a5731790684974086437ac93056d32",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/agent-query-error.json"
+      }
+    },
+    {
+      "path": "generated/automation/agent-query-request.json",
+      "bytes": 308,
+      "sha256": "2adc1ab2cfcc89df538e5143276caca5c1c385ab4b8db2f46b84411a268fe9a4",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/agent-query-request.json"
+      }
+    },
+    {
+      "path": "generated/automation/agent-query-response-partial.json",
+      "bytes": 1518,
+      "sha256": "6aff9cd121b035405c2c2d72a00c03507b47659dae4ce58be38d03f1d3446d00",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/agent-query-response-partial.json"
+      }
+    },
+    {
+      "path": "generated/automation/agent-query-response.json",
+      "bytes": 1487,
+      "sha256": "77e005fc07e7d6889613c1ba04e4b1a3af6e13612fad59eef3a16ab06ba3612d",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/agent-query-response.json"
+      }
+    },
+    {
+      "path": "generated/automation/api-export-v1.json",
+      "bytes": 2212,
+      "sha256": "b19dc00b38c0abe885a94d6f8a91a2860b4ea3f7bfb929c93daab2ab5dd21e8f",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/api-export-v1.json"
+      }
+    },
+    {
+      "path": "generated/automation/api-export-v2-provider-sidecar.json",
+      "bytes": 7619,
+      "sha256": "60318ab4f2a3d6598b956e0b2a04f501ab15f9ef7d54ba5758849ff53d86ef15",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/api-export-v2-provider-sidecar.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-cancelled.json",
+      "bytes": 363,
+      "sha256": "75340fe314e9c77cba421c08b632da839123b3b564c17871ce975cd9e835a222",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-cancelled.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-failure.json",
+      "bytes": 395,
+      "sha256": "c9f9fc38cced8f1e19da6ea0b82a96a871aa4d85a03c3ed2140db80bc5e65131",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-failure.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-partial-success.json",
+      "bytes": 425,
+      "sha256": "6adf990e777827755af7ec4346139b73c159c531e8b28278f6a4fe661cfaa0c3",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-partial-success.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-success.json",
+      "bytes": 650,
+      "sha256": "72ddcc36cb737ff3ca3699caec565f728661dd4797f01aa0f91203e61b5f1ca2",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-success.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-timed-out.json",
+      "bytes": 176,
+      "sha256": "7dced08e0e253f16ec1e74d329396a2f7782fe830168da0e53c8c5e0c3c0e89d",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-timed-out.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-export-response-unavailable.json",
+      "bytes": 127,
+      "sha256": "092437e889a0c2412cc2283f2032a51f20b23ae920c5ee7859da2b2fca8e7e09",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-export-response-unavailable.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-status.json",
+      "bytes": 800,
+      "sha256": "4d6f0640f52f884eccd6cc4c92dd606fa8580987cde8890705a36d7c2602113e",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-status.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-strict-raw-request.json",
+      "bytes": 272,
+      "sha256": "644aa2ccc93aa7151c815159d7256fdf447e07778092fa90609725eb6c62b0d3",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-strict-raw-request.json"
+      }
+    },
+    {
+      "path": "generated/automation/control-write-files-request.json",
+      "bytes": 226,
+      "sha256": "6f5715cb4d8864a93f594ea625eadd795672c2998727a78d59cbfe2b1e38defb",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/control-write-files-request.json"
+      }
+    },
+    {
+      "path": "generated/automation/iphone-export-progress.json",
+      "bytes": 175,
+      "sha256": "c5b23bd614bf2d1bde81213c9e4e24e59bcbc6bb7da52eb30238a04baf1f54d5",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/iphone-export-progress.json"
+      }
+    },
+    {
+      "path": "generated/automation/iphone-export-request-strict-raw.json",
+      "bytes": 328,
+      "sha256": "fd170ee749831c1d45c1cacca4c64106bec324af91874baf54c57c513d63b722",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/iphone-export-request-strict-raw.json"
+      }
+    },
+    {
+      "path": "generated/automation/iphone-export-request-write-files.json",
+      "bytes": 526,
+      "sha256": "db67e939e126597830242f06eb51c8d3913dda2f41b20ae96e7916de19598a6b",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/iphone-export-request-write-files.json"
+      }
+    },
+    {
+      "path": "generated/automation/mac-export-job.json",
+      "bytes": 27691,
+      "sha256": "eb4c6c34810ec641f5abc40cb246a52d7127c48fccf7b086879de9561539fee1",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/mac-export-job.json"
+      }
+    },
+    {
+      "path": "generated/automation/mac-export-result-partial.json",
+      "bytes": 1034,
+      "sha256": "f9c8630140c1d961e93a40cc887133da30c1c757a0dd651f81b932f9ae05c201",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/mac-export-result-partial.json"
+      }
+    },
+    {
+      "path": "generated/automation/mac-export-result-success.json",
+      "bytes": 585,
+      "sha256": "b9a72e7f9eb09520595467270d1954d373491d1620ee738da2043361a56ab03b",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/mac-export-result-success.json"
+      }
+    },
+    {
+      "path": "generated/automation/manifest.json",
+      "bytes": 5848,
+      "sha256": "dc1fe79020977ccbf6a77b6d84cdb94e52140bd15544a36a88dcab27b78dd547",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/manifest.json"
+      }
+    },
+    {
+      "path": "generated/automation/message-fields.md",
+      "bytes": 128225,
+      "sha256": "ebd628b630e5965867deb3ed3037c0041ebcf1b735c05e8e5b43d31af03d773d",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/automation/message-fields/",
+        "raw": "/docs/reference/generated/automation/message-fields.md"
+      }
+    },
+    {
+      "path": "generated/automation/peer-capabilities.json",
+      "bytes": 1635,
+      "sha256": "05dc5c44551072f0b90af5b076271afb81de30f153ee6767430a8a54b2127f37",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/peer-capabilities.json"
+      }
+    },
+    {
+      "path": "generated/automation/raw-result-complete.json",
+      "bytes": 3240,
+      "sha256": "d82df3876394ac05761c2fdc44db41b6b4021ebc8b4becba20bf51793c25f6c6",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/raw-result-complete.json"
+      }
+    },
+    {
+      "path": "generated/automation/raw-result-partial.json",
+      "bytes": 5280,
+      "sha256": "311e1f6b6225226b0a3000aab2322114e47067bfc36a54cc78f7a9e3a0482d33",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/raw-result-partial.json"
+      }
+    },
+    {
+      "path": "generated/automation/transfer-acknowledgement.json",
+      "bytes": 213,
+      "sha256": "c83bbf4756dd8a07760f199c39ecb3cc5f712b3f3802f6d26a7d286caf08a62e",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/transfer-acknowledgement.json"
+      }
+    },
+    {
+      "path": "generated/automation/transfer-chunk.json",
+      "bytes": 242,
+      "sha256": "6363e031033b01e65349bc3061ee08f524cd0b09522edaa1ad1a83d0e3368418",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/transfer-chunk.json"
+      }
+    },
+    {
+      "path": "generated/automation/transfer-complete.json",
+      "bytes": 183,
+      "sha256": "f31d7bcfcdbd3d3b661368d506109597862b3257a3882a0bfcb687448140fa27",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/transfer-complete.json"
+      }
+    },
+    {
+      "path": "generated/automation/transfer-offer.json",
+      "bytes": 380,
+      "sha256": "c7f24f76bd022f25141da7e5383ca425427bc6c8898fb010b064a03a026bdeab",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/transfer-offer.json"
+      }
+    },
+    {
+      "path": "generated/automation/transfer-rejection.json",
+      "bytes": 203,
+      "sha256": "c674bdaea23597b3121ced4108c7478132fe8e12792569a3c7a803cb58431d4a",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/automation/transfer-rejection.json"
+      }
+    },
+    {
+      "path": "generated/cli/all-history-strict-raw-export-request.json",
+      "bytes": 233,
+      "sha256": "f71d7f78761dd4320bc30ea67d588ef968d2f20852c5f7ff1f0f464994627268",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/all-history-strict-raw-export-request.json"
+      }
+    },
+    {
+      "path": "generated/cli/canonical-health-data-extraction-request.json",
+      "bytes": 595,
+      "sha256": "20907420fd30262cd607d0fa98a00ce642e5591d9fb3e5b9e5b93ef4a425bb69",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/canonical-health-data-extraction-request.json"
+      }
+    },
+    {
+      "path": "generated/cli/cli-structured-errors.json",
+      "bytes": 1004,
+      "sha256": "17f630f4dc4ba586677bb2cc4eb90e56edb8724eb5b083052bc20082a5e999c8",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/cli-structured-errors.json"
+      }
+    },
+    {
+      "path": "generated/cli/exit-codes.md",
+      "bytes": 1320,
+      "sha256": "7f248db248b557cff7b59aa4b185921ef0e1ee15cebae2e3103e86f784d9e095",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/cli/exit-codes/",
+        "raw": "/docs/reference/generated/cli/exit-codes.md"
+      }
+    },
+    {
+      "path": "generated/cli/invalid-strict-raw-success.json",
+      "bytes": 447,
+      "sha256": "b82f432e8014f0b76d99548bf05389e365b981e7635f52f1e7a4d6d5ccbed75f",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/invalid-strict-raw-success.json"
+      }
+    },
+    {
+      "path": "generated/cli/scoped-write-files-export-request.json",
+      "bytes": 540,
+      "sha256": "1bbc734b154fa7413e88aa0c2fb544b5ecb2f4c621f2cc8f66c58b5c9cdd5b45",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/scoped-write-files-export-request.json"
+      }
+    },
+    {
+      "path": "generated/cli/status-success.json",
+      "bytes": 367,
+      "sha256": "e3d2c7a000d1fe9c5d1a9fb4768a7fdd0dee173eccb8141351eba8124343c355",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/status-success.json"
+      }
+    },
+    {
+      "path": "generated/cli/status-unavailable.json",
+      "bytes": 309,
+      "sha256": "f9b63d13f34e4ee1c5daf55b0cbfe7e4b54f406f8392ae3831f2891c404bb477",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/status-unavailable.json"
+      }
+    },
+    {
+      "path": "generated/cli/strict-raw-complete-response.json",
+      "bytes": 3730,
+      "sha256": "b0b121bf595efcb2bd40dcb23cacab4d7e163b13869466023c9e9669e5e10a48",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/strict-raw-complete-response.json"
+      }
+    },
+    {
+      "path": "generated/cli/strict-raw-export-request.json",
+      "bytes": 311,
+      "sha256": "f62e1a5ee0bdb9661feecd47cff3062a747fbe0434e1ceceb9fedff97beaddd4",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/strict-raw-export-request.json"
+      }
+    },
+    {
+      "path": "generated/cli/strict-raw-partial-response.json",
+      "bytes": 5965,
+      "sha256": "c6702a518e5aed19f0b59a83af47f2bcbb098e81d2f194003f9d8cdee71f3970",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/strict-raw-partial-response.json"
+      }
+    },
+    {
+      "path": "generated/cli/write-files-export-failure-response.json",
+      "bytes": 294,
+      "sha256": "9a83343ff825972663bb0b3cca6b6ca66b5d4b2169cbd13b0dbc3ffcf7840458",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/write-files-export-failure-response.json"
+      }
+    },
+    {
+      "path": "generated/cli/write-files-export-partial-response.json",
+      "bytes": 403,
+      "sha256": "11cb263b9f27e485eec4714b0c550bd4be0f12f59de95469219dfaac13e7a75c",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/write-files-export-partial-response.json"
+      }
+    },
+    {
+      "path": "generated/cli/write-files-export-request.json",
+      "bytes": 265,
+      "sha256": "39b2e9eb753b21ab877fe3e82c08be1e8959b98e53db392dde3842238b90f1cb",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/write-files-export-request.json"
+      }
+    },
+    {
+      "path": "generated/cli/write-files-export-success-response.json",
+      "bytes": 346,
+      "sha256": "15962ba7a103f227fa78b6188e1695f4368bbb2201d1555704b1db04154fbfd1",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/cli/write-files-export-success-response.json"
+      }
+    },
+    {
+      "path": "generated/core/canonical-archive.json",
+      "bytes": 33147,
+      "sha256": "4413e1b7f19516d7d4fe330defc6351369dcbe62a658872fd157ef50f3935341",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/canonical-archive.json"
+      }
+    },
+    {
+      "path": "generated/core/canonical-json-fields.md",
+      "bytes": 49042,
+      "sha256": "190177dfd3e5923f8e786902d422a7e7408d661793c7e2e52d0f7078555e6e48",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/canonical-json-fields/",
+        "raw": "/docs/reference/generated/core/canonical-json-fields.md"
+      }
+    },
+    {
+      "path": "generated/core/csv-row-contracts.md",
+      "bytes": 44189,
+      "sha256": "ced67eb454ff046de7a5746bbc938e09b95a4a4814343c2f49413f1a3929fcdc",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/csv-row-contracts/",
+        "raw": "/docs/reference/generated/core/csv-row-contracts.md"
+      }
+    },
+    {
+      "path": "generated/core/daily-json-fields.md",
+      "bytes": 120624,
+      "sha256": "cc4af5712c431922533bba1907ff0864a03907504b693a4936f7e350df66100c",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/daily-json-fields/",
+        "raw": "/docs/reference/generated/core/daily-json-fields.md"
+      }
+    },
+    {
+      "path": "generated/core/data-dictionary.json",
+      "bytes": 222265,
+      "sha256": "1dfcfc07801878319500cc26b9ca7f03f00d4f50e378bb3eb483bf6c753d04fd",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/data-dictionary.json"
+      }
+    },
+    {
+      "path": "generated/core/lossless-day-bases.md",
+      "bytes": 15628,
+      "sha256": "3f9a84f98206dd7ba7b52bcaa055f774ec89ec6b60b22755abdeb6ac65a4b1e1",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/lossless-day-bases.md"
+      }
+    },
+    {
+      "path": "generated/core/lossless-day.csv",
+      "bytes": 58802,
+      "sha256": "c67db49ecbfd74ae200b34e7e30d65c688bc716c9bb285ec7194382d645f009f",
+      "classification": "generated-csv",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/lossless-day.csv"
+      }
+    },
+    {
+      "path": "generated/core/lossless-day.json",
+      "bytes": 84633,
+      "sha256": "0465094abb79eb74257248c11f5fa7455e800920aa177e733bfa34cd61808356",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/lossless-day.json"
+      }
+    },
+    {
+      "path": "generated/core/lossless-day.md",
+      "bytes": 24315,
+      "sha256": "88d6574df1bf970585590a2cc1af88115d6ca26bf803c9583490657738176387",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/lossless-day.md"
+      }
+    },
+    {
+      "path": "generated/core/manifest.json",
+      "bytes": 3253,
+      "sha256": "020145dc076f6c66bc4e7b0f68d31cea638635c33766b6f926e85456fbccb373",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/manifest.json"
+      }
+    },
+    {
+      "path": "generated/core/metric-catalog.md",
+      "bytes": 49571,
+      "sha256": "556ef7535a6934e35c0e3576f83fe376938bb494e9da9aab8d2277dd0491a403",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/metric-catalog/",
+        "raw": "/docs/reference/generated/core/metric-catalog.md"
+      }
+    },
+    {
+      "path": "generated/core/metric-examples.md",
+      "bytes": 62772,
+      "sha256": "7137c304d100c9832692f080068095016b9e72d8cbc02ffc4148aa0630d90226",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/metric-examples/",
+        "raw": "/docs/reference/generated/core/metric-examples.md"
+      }
+    },
+    {
+      "path": "generated/core/provider-day-bases.md",
+      "bytes": 2615,
+      "sha256": "da3e5520aa73c2a12623957354596505a241ed861a5a2b2b17049a30705da559",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/provider-day-bases.md"
+      }
+    },
+    {
+      "path": "generated/core/provider-day.csv",
+      "bytes": 5703,
+      "sha256": "4de16a7b0d40729ebe83fc2ca8ba3fd9fe8c35e045b9d84acde111547758abe9",
+      "classification": "generated-csv",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/provider-day.csv"
+      }
+    },
+    {
+      "path": "generated/core/provider-day.json",
+      "bytes": 4394,
+      "sha256": "067736bf621aa3620aa99f39442526d99752f6da25325a72939937c8fc96bb41",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/provider-day.json"
+      }
+    },
+    {
+      "path": "generated/core/provider-day.md",
+      "bytes": 3980,
+      "sha256": "81ffc3ef864489c072172b9a7ce8e409174e116fda5fbfc46d36128e52496f91",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/provider-day.md"
+      }
+    },
+    {
+      "path": "generated/core/specialized-records.md",
+      "bytes": 35348,
+      "sha256": "48005d79f738fd4b87642b887cc10d8a9119f9b6f808d52ada69fe41272eadef",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/core/specialized-records/",
+        "raw": "/docs/reference/generated/core/specialized-records.md"
+      }
+    },
+    {
+      "path": "generated/core/summary-day-bases.md",
+      "bytes": 15558,
+      "sha256": "8778bcb8cbaa6f3373d4d5632a75f3f13741f70f8571c2bc87554d351d36b349",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/summary-day-bases.md"
+      }
+    },
+    {
+      "path": "generated/core/summary-day.csv",
+      "bytes": 17202,
+      "sha256": "26d92b4f1aa3ad231da83adc36a92f27b017078a50b6a2c8ec71dba7f322db6d",
+      "classification": "generated-csv",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/summary-day.csv"
+      }
+    },
+    {
+      "path": "generated/core/summary-day.json",
+      "bytes": 27749,
+      "sha256": "8e8edc9da7f5cd8903c218e91c22392a79d1cbdc12114a833552397a6a65bf06",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/summary-day.json"
+      }
+    },
+    {
+      "path": "generated/core/summary-day.md",
+      "bytes": 23358,
+      "sha256": "db91c14af62d0e264ec2459b69bbaeff73c1ce3011801a340203f3283272e63a",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/core/summary-day.md"
+      }
+    },
+    {
+      "path": "generated/individual/blood-pressure.md",
+      "bytes": 3883,
+      "sha256": "452a63841eea6ebfd92c10025f617fa7bea28a670182e859410881b6eab249f2",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/blood-pressure.md"
+      }
+    },
+    {
+      "path": "generated/individual/category.md",
+      "bytes": 3033,
+      "sha256": "d78e4183e0b7c4f3ad307d9d44b9ecde26dbe7f9e676e47934981cbe0222998d",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/category.md"
+      }
+    },
+    {
+      "path": "generated/individual/filename-path-matrix.md",
+      "bytes": 2902,
+      "sha256": "304749edcb7d06217dbc9a95b29bda1ff353d19b4fbdaa08e1ef3ce76b4f92dc",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/individual/filename-path-matrix/",
+        "raw": "/docs/reference/generated/individual/filename-path-matrix.md"
+      }
+    },
+    {
+      "path": "generated/individual/frontmatter-fields.md",
+      "bytes": 16536,
+      "sha256": "9a35229667cc8ff18c867e888d6ff5f3a979d6f95b6f7866445a5c1653fe9e42",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/individual/frontmatter-fields/",
+        "raw": "/docs/reference/generated/individual/frontmatter-fields.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-blood-glucose.md",
+      "bytes": 191,
+      "sha256": "bd316f6faadeda9b70c7777283ef21166854c5362adcb87cf20d8ab06595f6ae",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-blood-glucose.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-blood-pressure.md",
+      "bytes": 305,
+      "sha256": "85ae6d3d67a39545a4ffcdb45cdace714e44cb56512daa3f288c31fe87c70fb2",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-blood-pressure.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-medication-skipped.md",
+      "bytes": 553,
+      "sha256": "b29e1fc242c82c24c8230c7b8a256adc66fd64117ae0c5b137fef154d064073f",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-medication-skipped.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-medication-taken.md",
+      "bytes": 589,
+      "sha256": "9fc6ae2b51a9197af9fbb90126a6229d8aa7457d14d755b204f0050e1bfaae68",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-medication-taken.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-state-of-mind-daily.md",
+      "bytes": 291,
+      "sha256": "9cc7e67996428ec170e1aaaa59c22e7d494882b48dcc654a88b297138e5e696f",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-daily.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-state-of-mind-momentary.md",
+      "bytes": 254,
+      "sha256": "7a62adeaeb61c6e096ce54d54e43c77679815b9115c904b2c25edfa3a9f5b2cd",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-momentary.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-state-of-mind-unknown.md",
+      "bytes": 222,
+      "sha256": "3020c44d747020dbee45c440ef1e2aefd983556622cd0432d39b0a2a4072f733",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-unknown.md"
+      }
+    },
+    {
+      "path": "generated/individual/granular-compatibility-symptom.md",
+      "bytes": 386,
+      "sha256": "20b6ddfd1191d162c19ef8fd1cf5b74c8532d49482b9d583d076baf2154109f6",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/granular-compatibility-symptom.md"
+      }
+    },
+    {
+      "path": "generated/individual/legacy-daily-aggregate.md",
+      "bytes": 1341,
+      "sha256": "2915f2f293b90a59024d74004decc076c4d081a4c57b55b4f7bbd12955933feb",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/individual/legacy-daily-aggregate/",
+        "raw": "/docs/reference/generated/individual/legacy-daily-aggregate.md"
+      }
+    },
+    {
+      "path": "generated/individual/medication-dose.md",
+      "bytes": 4932,
+      "sha256": "e14f4b9b013066f971a55a04ac8b2f16b9f65f9c2e27f81ceafc76fe290d259b",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/medication-dose.md"
+      }
+    },
+    {
+      "path": "generated/individual/quantity.md",
+      "bytes": 2923,
+      "sha256": "0f1750173286b0f4d69a82953139baf72b385aed95b18fce09d722bf996d26a9",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/quantity.md"
+      }
+    },
+    {
+      "path": "generated/individual/state-of-mind.md",
+      "bytes": 5019,
+      "sha256": "930ba1aec234b3a9c0261e6095d1b063fd4a1058f9db69850b9bbd7232eca1bb",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/state-of-mind.md"
+      }
+    },
+    {
+      "path": "generated/individual/workout.md",
+      "bytes": 8492,
+      "sha256": "4fd0d2015a2a74452de310ceda0456497962fff140f3dee88575aa0a662b3e8f",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/individual/workout.md"
+      }
+    },
+    {
+      "path": "generated/rollups/aggregation-behavior.md",
+      "bytes": 104834,
+      "sha256": "22306a21388e4c6f75dc34128f817788bb96d9a6707e08e30b5f38e4e05c4e92",
+      "classification": "generated-rendered-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generated/rollups/aggregation-behavior/",
+        "raw": "/docs/reference/generated/rollups/aggregation-behavior.md"
+      }
+    },
+    {
+      "path": "generated/rollups/manifest.json",
+      "bytes": 5365,
+      "sha256": "e1e4882b33d8b0c30b5d54d73471f36f7a382b9a07cfcd13471ef396840d1906",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/manifest.json"
+      }
+    },
+    {
+      "path": "generated/rollups/range-bases.md",
+      "bytes": 11629,
+      "sha256": "8c09db1a0af44294ef051476f2ac727ed42ae66e7c51b693d5dfdaa4d9e136ec",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/range-bases.md"
+      }
+    },
+    {
+      "path": "generated/rollups/range.csv",
+      "bytes": 38202,
+      "sha256": "6e72ba48289c5302a44636427d3d9747fe9297eb86b482d544411b2167208eb7",
+      "classification": "generated-csv",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/range.csv"
+      }
+    },
+    {
+      "path": "generated/rollups/range.json",
+      "bytes": 39662,
+      "sha256": "3dbf93498ee3ecd1dafde2408c40ebb66c01d42b6107973c48176893c6668b2b",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/range.json"
+      }
+    },
+    {
+      "path": "generated/rollups/range.md",
+      "bytes": 9249,
+      "sha256": "1c9307fd17cd84bb3d99b6062a2de40718572a07ae891fb69c28b1eee14fe2a4",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/range.md"
+      }
+    },
+    {
+      "path": "generated/rollups/weekly-bases.md",
+      "bytes": 11564,
+      "sha256": "fc63dff32df2daee19c8e6b04b2a3b95530205e7e2cb242204560827dd9d1815",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/weekly-bases.md"
+      }
+    },
+    {
+      "path": "generated/rollups/weekly.csv",
+      "bytes": 29797,
+      "sha256": "447a352eaddac7b11d5fd9ff62ff47e0315f888d3b6da8aca0a9971c1b6feaf9",
+      "classification": "generated-csv",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/weekly.csv"
+      }
+    },
+    {
+      "path": "generated/rollups/weekly.json",
+      "bytes": 39632,
+      "sha256": "58f77bb0073a4d0f30fe80ba161d62f77f80f8bfab0054efb0d3f1f17b86bc84",
+      "classification": "generated-json",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/weekly.json"
+      }
+    },
+    {
+      "path": "generated/rollups/weekly.md",
+      "bytes": 9203,
+      "sha256": "c2b7fc33e559fea8f71a86a04781feeec9c63dfa21c7cffc1ec681bd79888774",
+      "classification": "generated-raw-markdown-fixture",
+      "routes": {
+        "rendered": null,
+        "raw": "/docs/reference/generated/rollups/weekly.md"
+      }
+    },
+    {
+      "path": "generation.md",
+      "bytes": 5839,
+      "sha256": "bf1aa6fa63578fd5f6a14fb8317d686a69a67af398ee0c97293a8022e3a5cbcc",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/generation/",
+        "raw": null
+      }
+    },
+    {
+      "path": "index.md",
+      "bytes": 7479,
+      "sha256": "93c9e60feafc3d8bb568cce571ce8f4988ad26e708475cf3d32308852a0e7363",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/",
+        "raw": null
+      }
+    },
+    {
+      "path": "individual-entry-tracking.md",
+      "bytes": 9675,
+      "sha256": "883ff03c7c5ef80619b7f2a5538c3967e13bc4c94e2d2fa37352401e3cb725a1",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/individual-entry-tracking/",
+        "raw": null
+      }
+    },
+    {
+      "path": "integration-recipes.md",
+      "bytes": 10476,
+      "sha256": "2aaaa36e11cf7361dcbadd2799e9ad0cdb0a740d9d96ce226963a6a6eaf8be77",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/integration-recipes/",
+        "raw": null
+      }
+    },
+    {
+      "path": "other-export-surfaces.md",
+      "bytes": 4795,
+      "sha256": "e413f15384fccad8e0d5c71cb4be61d7323e5fd3c9896f3835452ca6cd58a5b4",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/other-export-surfaces/",
+        "raw": null
+      }
+    },
+    {
+      "path": "query-manifests-and-diagnostics.md",
+      "bytes": 5506,
+      "sha256": "8dc59ef042a1260662990f5bd4b81466144ea73989ed3f7d760f46b47063a1d7",
+      "classification": "handwritten-markdown",
+      "routes": {
+        "rendered": "/docs/reference/query-manifests-and-diagnostics/",
+        "raw": null
+      }
+    }
+  ],
+  "published_outputs": [
+    {
+      "path": "public/reference/generated/README.md",
+      "bytes": 908,
+      "sha256": "8b2e39ed463c2b0417ea89eb0b32d146a30fd5d3c9fe7972fd8862e312e0a3a5",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/README.md"
+    },
+    {
+      "path": "public/reference/generated/automation/agent-evidence-response.json",
+      "bytes": 2525,
+      "sha256": "35a6c7114b3c42a3b388a33609459e1142ef61019dd5bf15a1ed574e6ce5af3d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/agent-evidence-response.json"
+    },
+    {
+      "path": "public/reference/generated/automation/agent-query-error.json",
+      "bytes": 187,
+      "sha256": "73ee1c07fe56b1d94cfce67944b40b7749a5731790684974086437ac93056d32",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/agent-query-error.json"
+    },
+    {
+      "path": "public/reference/generated/automation/agent-query-request.json",
+      "bytes": 308,
+      "sha256": "2adc1ab2cfcc89df538e5143276caca5c1c385ab4b8db2f46b84411a268fe9a4",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/agent-query-request.json"
+    },
+    {
+      "path": "public/reference/generated/automation/agent-query-response-partial.json",
+      "bytes": 1518,
+      "sha256": "6aff9cd121b035405c2c2d72a00c03507b47659dae4ce58be38d03f1d3446d00",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/agent-query-response-partial.json"
+    },
+    {
+      "path": "public/reference/generated/automation/agent-query-response.json",
+      "bytes": 1487,
+      "sha256": "77e005fc07e7d6889613c1ba04e4b1a3af6e13612fad59eef3a16ab06ba3612d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/agent-query-response.json"
+    },
+    {
+      "path": "public/reference/generated/automation/api-export-v1.json",
+      "bytes": 2212,
+      "sha256": "b19dc00b38c0abe885a94d6f8a91a2860b4ea3f7bfb929c93daab2ab5dd21e8f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/api-export-v1.json"
+    },
+    {
+      "path": "public/reference/generated/automation/api-export-v2-provider-sidecar.json",
+      "bytes": 7619,
+      "sha256": "60318ab4f2a3d6598b956e0b2a04f501ab15f9ef7d54ba5758849ff53d86ef15",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/api-export-v2-provider-sidecar.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-cancelled.json",
+      "bytes": 363,
+      "sha256": "75340fe314e9c77cba421c08b632da839123b3b564c17871ce975cd9e835a222",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-cancelled.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-failure.json",
+      "bytes": 395,
+      "sha256": "c9f9fc38cced8f1e19da6ea0b82a96a871aa4d85a03c3ed2140db80bc5e65131",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-failure.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-partial-success.json",
+      "bytes": 425,
+      "sha256": "6adf990e777827755af7ec4346139b73c159c531e8b28278f6a4fe661cfaa0c3",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-partial-success.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-success.json",
+      "bytes": 650,
+      "sha256": "72ddcc36cb737ff3ca3699caec565f728661dd4797f01aa0f91203e61b5f1ca2",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-success.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-timed-out.json",
+      "bytes": 176,
+      "sha256": "7dced08e0e253f16ec1e74d329396a2f7782fe830168da0e53c8c5e0c3c0e89d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-timed-out.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-export-response-unavailable.json",
+      "bytes": 127,
+      "sha256": "092437e889a0c2412cc2283f2032a51f20b23ae920c5ee7859da2b2fca8e7e09",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-export-response-unavailable.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-status.json",
+      "bytes": 800,
+      "sha256": "4d6f0640f52f884eccd6cc4c92dd606fa8580987cde8890705a36d7c2602113e",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-status.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-strict-raw-request.json",
+      "bytes": 272,
+      "sha256": "644aa2ccc93aa7151c815159d7256fdf447e07778092fa90609725eb6c62b0d3",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-strict-raw-request.json"
+    },
+    {
+      "path": "public/reference/generated/automation/control-write-files-request.json",
+      "bytes": 226,
+      "sha256": "6f5715cb4d8864a93f594ea625eadd795672c2998727a78d59cbfe2b1e38defb",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/control-write-files-request.json"
+    },
+    {
+      "path": "public/reference/generated/automation/iphone-export-progress.json",
+      "bytes": 175,
+      "sha256": "c5b23bd614bf2d1bde81213c9e4e24e59bcbc6bb7da52eb30238a04baf1f54d5",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/iphone-export-progress.json"
+    },
+    {
+      "path": "public/reference/generated/automation/iphone-export-request-strict-raw.json",
+      "bytes": 328,
+      "sha256": "fd170ee749831c1d45c1cacca4c64106bec324af91874baf54c57c513d63b722",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/iphone-export-request-strict-raw.json"
+    },
+    {
+      "path": "public/reference/generated/automation/iphone-export-request-write-files.json",
+      "bytes": 526,
+      "sha256": "db67e939e126597830242f06eb51c8d3913dda2f41b20ae96e7916de19598a6b",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/iphone-export-request-write-files.json"
+    },
+    {
+      "path": "public/reference/generated/automation/mac-export-job.json",
+      "bytes": 27691,
+      "sha256": "eb4c6c34810ec641f5abc40cb246a52d7127c48fccf7b086879de9561539fee1",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/mac-export-job.json"
+    },
+    {
+      "path": "public/reference/generated/automation/mac-export-result-partial.json",
+      "bytes": 1034,
+      "sha256": "f9c8630140c1d961e93a40cc887133da30c1c757a0dd651f81b932f9ae05c201",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/mac-export-result-partial.json"
+    },
+    {
+      "path": "public/reference/generated/automation/mac-export-result-success.json",
+      "bytes": 585,
+      "sha256": "b9a72e7f9eb09520595467270d1954d373491d1620ee738da2043361a56ab03b",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/mac-export-result-success.json"
+    },
+    {
+      "path": "public/reference/generated/automation/manifest.json",
+      "bytes": 5848,
+      "sha256": "dc1fe79020977ccbf6a77b6d84cdb94e52140bd15544a36a88dcab27b78dd547",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/manifest.json"
+    },
+    {
+      "path": "public/reference/generated/automation/message-fields.md",
+      "bytes": 128225,
+      "sha256": "ebd628b630e5965867deb3ed3037c0041ebcf1b735c05e8e5b43d31af03d773d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/message-fields.md"
+    },
+    {
+      "path": "public/reference/generated/automation/peer-capabilities.json",
+      "bytes": 1635,
+      "sha256": "05dc5c44551072f0b90af5b076271afb81de30f153ee6767430a8a54b2127f37",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/peer-capabilities.json"
+    },
+    {
+      "path": "public/reference/generated/automation/raw-result-complete.json",
+      "bytes": 3240,
+      "sha256": "d82df3876394ac05761c2fdc44db41b6b4021ebc8b4becba20bf51793c25f6c6",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/raw-result-complete.json"
+    },
+    {
+      "path": "public/reference/generated/automation/raw-result-partial.json",
+      "bytes": 5280,
+      "sha256": "311e1f6b6225226b0a3000aab2322114e47067bfc36a54cc78f7a9e3a0482d33",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/raw-result-partial.json"
+    },
+    {
+      "path": "public/reference/generated/automation/transfer-acknowledgement.json",
+      "bytes": 213,
+      "sha256": "c83bbf4756dd8a07760f199c39ecb3cc5f712b3f3802f6d26a7d286caf08a62e",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/transfer-acknowledgement.json"
+    },
+    {
+      "path": "public/reference/generated/automation/transfer-chunk.json",
+      "bytes": 242,
+      "sha256": "6363e031033b01e65349bc3061ee08f524cd0b09522edaa1ad1a83d0e3368418",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/transfer-chunk.json"
+    },
+    {
+      "path": "public/reference/generated/automation/transfer-complete.json",
+      "bytes": 183,
+      "sha256": "f31d7bcfcdbd3d3b661368d506109597862b3257a3882a0bfcb687448140fa27",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/transfer-complete.json"
+    },
+    {
+      "path": "public/reference/generated/automation/transfer-offer.json",
+      "bytes": 380,
+      "sha256": "c7f24f76bd022f25141da7e5383ca425427bc6c8898fb010b064a03a026bdeab",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/transfer-offer.json"
+    },
+    {
+      "path": "public/reference/generated/automation/transfer-rejection.json",
+      "bytes": 203,
+      "sha256": "c674bdaea23597b3121ced4108c7478132fe8e12792569a3c7a803cb58431d4a",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/automation/transfer-rejection.json"
+    },
+    {
+      "path": "public/reference/generated/cli/all-history-strict-raw-export-request.json",
+      "bytes": 233,
+      "sha256": "f71d7f78761dd4320bc30ea67d588ef968d2f20852c5f7ff1f0f464994627268",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/all-history-strict-raw-export-request.json"
+    },
+    {
+      "path": "public/reference/generated/cli/canonical-health-data-extraction-request.json",
+      "bytes": 595,
+      "sha256": "20907420fd30262cd607d0fa98a00ce642e5591d9fb3e5b9e5b93ef4a425bb69",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/canonical-health-data-extraction-request.json"
+    },
+    {
+      "path": "public/reference/generated/cli/cli-structured-errors.json",
+      "bytes": 1004,
+      "sha256": "17f630f4dc4ba586677bb2cc4eb90e56edb8724eb5b083052bc20082a5e999c8",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/cli-structured-errors.json"
+    },
+    {
+      "path": "public/reference/generated/cli/exit-codes.md",
+      "bytes": 1320,
+      "sha256": "7f248db248b557cff7b59aa4b185921ef0e1ee15cebae2e3103e86f784d9e095",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/exit-codes.md"
+    },
+    {
+      "path": "public/reference/generated/cli/invalid-strict-raw-success.json",
+      "bytes": 447,
+      "sha256": "b82f432e8014f0b76d99548bf05389e365b981e7635f52f1e7a4d6d5ccbed75f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/invalid-strict-raw-success.json"
+    },
+    {
+      "path": "public/reference/generated/cli/scoped-write-files-export-request.json",
+      "bytes": 540,
+      "sha256": "1bbc734b154fa7413e88aa0c2fb544b5ecb2f4c621f2cc8f66c58b5c9cdd5b45",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/scoped-write-files-export-request.json"
+    },
+    {
+      "path": "public/reference/generated/cli/status-success.json",
+      "bytes": 367,
+      "sha256": "e3d2c7a000d1fe9c5d1a9fb4768a7fdd0dee173eccb8141351eba8124343c355",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/status-success.json"
+    },
+    {
+      "path": "public/reference/generated/cli/status-unavailable.json",
+      "bytes": 309,
+      "sha256": "f9b63d13f34e4ee1c5daf55b0cbfe7e4b54f406f8392ae3831f2891c404bb477",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/status-unavailable.json"
+    },
+    {
+      "path": "public/reference/generated/cli/strict-raw-complete-response.json",
+      "bytes": 3730,
+      "sha256": "b0b121bf595efcb2bd40dcb23cacab4d7e163b13869466023c9e9669e5e10a48",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/strict-raw-complete-response.json"
+    },
+    {
+      "path": "public/reference/generated/cli/strict-raw-export-request.json",
+      "bytes": 311,
+      "sha256": "f62e1a5ee0bdb9661feecd47cff3062a747fbe0434e1ceceb9fedff97beaddd4",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/strict-raw-export-request.json"
+    },
+    {
+      "path": "public/reference/generated/cli/strict-raw-partial-response.json",
+      "bytes": 5965,
+      "sha256": "c6702a518e5aed19f0b59a83af47f2bcbb098e81d2f194003f9d8cdee71f3970",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/strict-raw-partial-response.json"
+    },
+    {
+      "path": "public/reference/generated/cli/write-files-export-failure-response.json",
+      "bytes": 294,
+      "sha256": "9a83343ff825972663bb0b3cca6b6ca66b5d4b2169cbd13b0dbc3ffcf7840458",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/write-files-export-failure-response.json"
+    },
+    {
+      "path": "public/reference/generated/cli/write-files-export-partial-response.json",
+      "bytes": 403,
+      "sha256": "11cb263b9f27e485eec4714b0c550bd4be0f12f59de95469219dfaac13e7a75c",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/write-files-export-partial-response.json"
+    },
+    {
+      "path": "public/reference/generated/cli/write-files-export-request.json",
+      "bytes": 265,
+      "sha256": "39b2e9eb753b21ab877fe3e82c08be1e8959b98e53db392dde3842238b90f1cb",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/write-files-export-request.json"
+    },
+    {
+      "path": "public/reference/generated/cli/write-files-export-success-response.json",
+      "bytes": 346,
+      "sha256": "15962ba7a103f227fa78b6188e1695f4368bbb2201d1555704b1db04154fbfd1",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/cli/write-files-export-success-response.json"
+    },
+    {
+      "path": "public/reference/generated/core/canonical-archive.json",
+      "bytes": 33147,
+      "sha256": "4413e1b7f19516d7d4fe330defc6351369dcbe62a658872fd157ef50f3935341",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/canonical-archive.json"
+    },
+    {
+      "path": "public/reference/generated/core/canonical-json-fields.md",
+      "bytes": 49042,
+      "sha256": "190177dfd3e5923f8e786902d422a7e7408d661793c7e2e52d0f7078555e6e48",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/canonical-json-fields.md"
+    },
+    {
+      "path": "public/reference/generated/core/csv-row-contracts.md",
+      "bytes": 44189,
+      "sha256": "ced67eb454ff046de7a5746bbc938e09b95a4a4814343c2f49413f1a3929fcdc",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/csv-row-contracts.md"
+    },
+    {
+      "path": "public/reference/generated/core/daily-json-fields.md",
+      "bytes": 120624,
+      "sha256": "cc4af5712c431922533bba1907ff0864a03907504b693a4936f7e350df66100c",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/daily-json-fields.md"
+    },
+    {
+      "path": "public/reference/generated/core/data-dictionary.json",
+      "bytes": 222265,
+      "sha256": "1dfcfc07801878319500cc26b9ca7f03f00d4f50e378bb3eb483bf6c753d04fd",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/data-dictionary.json"
+    },
+    {
+      "path": "public/reference/generated/core/lossless-day-bases.md",
+      "bytes": 15628,
+      "sha256": "3f9a84f98206dd7ba7b52bcaa055f774ec89ec6b60b22755abdeb6ac65a4b1e1",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/lossless-day-bases.md"
+    },
+    {
+      "path": "public/reference/generated/core/lossless-day.csv",
+      "bytes": 58802,
+      "sha256": "c67db49ecbfd74ae200b34e7e30d65c688bc716c9bb285ec7194382d645f009f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/lossless-day.csv"
+    },
+    {
+      "path": "public/reference/generated/core/lossless-day.json",
+      "bytes": 84633,
+      "sha256": "0465094abb79eb74257248c11f5fa7455e800920aa177e733bfa34cd61808356",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/lossless-day.json"
+    },
+    {
+      "path": "public/reference/generated/core/lossless-day.md",
+      "bytes": 24315,
+      "sha256": "88d6574df1bf970585590a2cc1af88115d6ca26bf803c9583490657738176387",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/lossless-day.md"
+    },
+    {
+      "path": "public/reference/generated/core/manifest.json",
+      "bytes": 3253,
+      "sha256": "020145dc076f6c66bc4e7b0f68d31cea638635c33766b6f926e85456fbccb373",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/manifest.json"
+    },
+    {
+      "path": "public/reference/generated/core/metric-catalog.md",
+      "bytes": 49571,
+      "sha256": "556ef7535a6934e35c0e3576f83fe376938bb494e9da9aab8d2277dd0491a403",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/metric-catalog.md"
+    },
+    {
+      "path": "public/reference/generated/core/metric-examples.md",
+      "bytes": 62772,
+      "sha256": "7137c304d100c9832692f080068095016b9e72d8cbc02ffc4148aa0630d90226",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/metric-examples.md"
+    },
+    {
+      "path": "public/reference/generated/core/provider-day-bases.md",
+      "bytes": 2615,
+      "sha256": "da3e5520aa73c2a12623957354596505a241ed861a5a2b2b17049a30705da559",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/provider-day-bases.md"
+    },
+    {
+      "path": "public/reference/generated/core/provider-day.csv",
+      "bytes": 5703,
+      "sha256": "4de16a7b0d40729ebe83fc2ca8ba3fd9fe8c35e045b9d84acde111547758abe9",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/provider-day.csv"
+    },
+    {
+      "path": "public/reference/generated/core/provider-day.json",
+      "bytes": 4394,
+      "sha256": "067736bf621aa3620aa99f39442526d99752f6da25325a72939937c8fc96bb41",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/provider-day.json"
+    },
+    {
+      "path": "public/reference/generated/core/provider-day.md",
+      "bytes": 3980,
+      "sha256": "81ffc3ef864489c072172b9a7ce8e409174e116fda5fbfc46d36128e52496f91",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/provider-day.md"
+    },
+    {
+      "path": "public/reference/generated/core/specialized-records.md",
+      "bytes": 35348,
+      "sha256": "48005d79f738fd4b87642b887cc10d8a9119f9b6f808d52ada69fe41272eadef",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/specialized-records.md"
+    },
+    {
+      "path": "public/reference/generated/core/summary-day-bases.md",
+      "bytes": 15558,
+      "sha256": "8778bcb8cbaa6f3373d4d5632a75f3f13741f70f8571c2bc87554d351d36b349",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/summary-day-bases.md"
+    },
+    {
+      "path": "public/reference/generated/core/summary-day.csv",
+      "bytes": 17202,
+      "sha256": "26d92b4f1aa3ad231da83adc36a92f27b017078a50b6a2c8ec71dba7f322db6d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/summary-day.csv"
+    },
+    {
+      "path": "public/reference/generated/core/summary-day.json",
+      "bytes": 27749,
+      "sha256": "8e8edc9da7f5cd8903c218e91c22392a79d1cbdc12114a833552397a6a65bf06",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/summary-day.json"
+    },
+    {
+      "path": "public/reference/generated/core/summary-day.md",
+      "bytes": 23358,
+      "sha256": "db91c14af62d0e264ec2459b69bbaeff73c1ce3011801a340203f3283272e63a",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/core/summary-day.md"
+    },
+    {
+      "path": "public/reference/generated/individual/blood-pressure.md",
+      "bytes": 3883,
+      "sha256": "452a63841eea6ebfd92c10025f617fa7bea28a670182e859410881b6eab249f2",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/blood-pressure.md"
+    },
+    {
+      "path": "public/reference/generated/individual/category.md",
+      "bytes": 3033,
+      "sha256": "d78e4183e0b7c4f3ad307d9d44b9ecde26dbe7f9e676e47934981cbe0222998d",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/category.md"
+    },
+    {
+      "path": "public/reference/generated/individual/filename-path-matrix.md",
+      "bytes": 2902,
+      "sha256": "304749edcb7d06217dbc9a95b29bda1ff353d19b4fbdaa08e1ef3ce76b4f92dc",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/filename-path-matrix.md"
+    },
+    {
+      "path": "public/reference/generated/individual/frontmatter-fields.md",
+      "bytes": 16536,
+      "sha256": "9a35229667cc8ff18c867e888d6ff5f3a979d6f95b6f7866445a5c1653fe9e42",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/frontmatter-fields.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-blood-glucose.md",
+      "bytes": 191,
+      "sha256": "bd316f6faadeda9b70c7777283ef21166854c5362adcb87cf20d8ab06595f6ae",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-blood-glucose.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-blood-pressure.md",
+      "bytes": 305,
+      "sha256": "85ae6d3d67a39545a4ffcdb45cdace714e44cb56512daa3f288c31fe87c70fb2",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-blood-pressure.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-medication-skipped.md",
+      "bytes": 553,
+      "sha256": "b29e1fc242c82c24c8230c7b8a256adc66fd64117ae0c5b137fef154d064073f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-medication-skipped.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-medication-taken.md",
+      "bytes": 589,
+      "sha256": "9fc6ae2b51a9197af9fbb90126a6229d8aa7457d14d755b204f0050e1bfaae68",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-medication-taken.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-state-of-mind-daily.md",
+      "bytes": 291,
+      "sha256": "9cc7e67996428ec170e1aaaa59c22e7d494882b48dcc654a88b297138e5e696f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-daily.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-state-of-mind-momentary.md",
+      "bytes": 254,
+      "sha256": "7a62adeaeb61c6e096ce54d54e43c77679815b9115c904b2c25edfa3a9f5b2cd",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-momentary.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-state-of-mind-unknown.md",
+      "bytes": 222,
+      "sha256": "3020c44d747020dbee45c440ef1e2aefd983556622cd0432d39b0a2a4072f733",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-state-of-mind-unknown.md"
+    },
+    {
+      "path": "public/reference/generated/individual/granular-compatibility-symptom.md",
+      "bytes": 386,
+      "sha256": "20b6ddfd1191d162c19ef8fd1cf5b74c8532d49482b9d583d076baf2154109f6",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/granular-compatibility-symptom.md"
+    },
+    {
+      "path": "public/reference/generated/individual/legacy-daily-aggregate.md",
+      "bytes": 1341,
+      "sha256": "2915f2f293b90a59024d74004decc076c4d081a4c57b55b4f7bbd12955933feb",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/legacy-daily-aggregate.md"
+    },
+    {
+      "path": "public/reference/generated/individual/medication-dose.md",
+      "bytes": 4932,
+      "sha256": "e14f4b9b013066f971a55a04ac8b2f16b9f65f9c2e27f81ceafc76fe290d259b",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/medication-dose.md"
+    },
+    {
+      "path": "public/reference/generated/individual/quantity.md",
+      "bytes": 2923,
+      "sha256": "0f1750173286b0f4d69a82953139baf72b385aed95b18fce09d722bf996d26a9",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/quantity.md"
+    },
+    {
+      "path": "public/reference/generated/individual/state-of-mind.md",
+      "bytes": 5019,
+      "sha256": "930ba1aec234b3a9c0261e6095d1b063fd4a1058f9db69850b9bbd7232eca1bb",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/state-of-mind.md"
+    },
+    {
+      "path": "public/reference/generated/individual/workout.md",
+      "bytes": 8492,
+      "sha256": "4fd0d2015a2a74452de310ceda0456497962fff140f3dee88575aa0a662b3e8f",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/individual/workout.md"
+    },
+    {
+      "path": "public/reference/generated/rollups/aggregation-behavior.md",
+      "bytes": 104834,
+      "sha256": "22306a21388e4c6f75dc34128f817788bb96d9a6707e08e30b5f38e4e05c4e92",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/aggregation-behavior.md"
+    },
+    {
+      "path": "public/reference/generated/rollups/manifest.json",
+      "bytes": 5365,
+      "sha256": "e1e4882b33d8b0c30b5d54d73471f36f7a382b9a07cfcd13471ef396840d1906",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/manifest.json"
+    },
+    {
+      "path": "public/reference/generated/rollups/range-bases.md",
+      "bytes": 11629,
+      "sha256": "8c09db1a0af44294ef051476f2ac727ed42ae66e7c51b693d5dfdaa4d9e136ec",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/range-bases.md"
+    },
+    {
+      "path": "public/reference/generated/rollups/range.csv",
+      "bytes": 38202,
+      "sha256": "6e72ba48289c5302a44636427d3d9747fe9297eb86b482d544411b2167208eb7",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/range.csv"
+    },
+    {
+      "path": "public/reference/generated/rollups/range.json",
+      "bytes": 39662,
+      "sha256": "3dbf93498ee3ecd1dafde2408c40ebb66c01d42b6107973c48176893c6668b2b",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/range.json"
+    },
+    {
+      "path": "public/reference/generated/rollups/range.md",
+      "bytes": 9249,
+      "sha256": "1c9307fd17cd84bb3d99b6062a2de40718572a07ae891fb69c28b1eee14fe2a4",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/range.md"
+    },
+    {
+      "path": "public/reference/generated/rollups/weekly-bases.md",
+      "bytes": 11564,
+      "sha256": "fc63dff32df2daee19c8e6b04b2a3b95530205e7e2cb242204560827dd9d1815",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/weekly-bases.md"
+    },
+    {
+      "path": "public/reference/generated/rollups/weekly.csv",
+      "bytes": 29797,
+      "sha256": "447a352eaddac7b11d5fd9ff62ff47e0315f888d3b6da8aca0a9971c1b6feaf9",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/weekly.csv"
+    },
+    {
+      "path": "public/reference/generated/rollups/weekly.json",
+      "bytes": 39632,
+      "sha256": "58f77bb0073a4d0f30fe80ba161d62f77f80f8bfab0054efb0d3f1f17b86bc84",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/weekly.json"
+    },
+    {
+      "path": "public/reference/generated/rollups/weekly.md",
+      "bytes": 9203,
+      "sha256": "c2b7fc33e559fea8f71a86a04781feeec9c63dfa21c7cffc1ec681bd79888774",
+      "classification": "raw-artifact",
+      "route": "/docs/reference/generated/rollups/weekly.md"
+    },
+    {
+      "path": "src/content/docs/reference/api-and-cli.md",
+      "bytes": 29136,
+      "sha256": "f604b5282264b38bb4b62b396f775354bdce532ddcdd758ca5df34e4e3c14991",
+      "classification": "rendered-page",
+      "route": "/docs/reference/api-and-cli/"
+    },
+    {
+      "path": "src/content/docs/reference/canonical-healthkit-records.md",
+      "bytes": 11255,
+      "sha256": "c416f129485edb091dd1c2a5a62fa4528e08d9608c8fd78e8a0b576ab1810d37",
+      "classification": "rendered-page",
+      "route": "/docs/reference/canonical-healthkit-records/"
+    },
+    {
+      "path": "src/content/docs/reference/connected-mac-iphone-protocol.md",
+      "bytes": 23383,
+      "sha256": "8d9f5df347cd3f7c5d590bf60495d20695624001584cc39bc99b438c4b157e1e",
+      "classification": "rendered-page",
+      "route": "/docs/reference/connected-mac-iphone-protocol/"
+    },
+    {
+      "path": "src/content/docs/reference/daily-records.md",
+      "bytes": 9855,
+      "sha256": "9b3df8f79829a42b89d0cd06132c09ba75991a5f256dd3be321f61b972805860",
+      "classification": "rendered-page",
+      "route": "/docs/reference/daily-records/"
+    },
+    {
+      "path": "src/content/docs/reference/data-dictionary-and-rollups.md",
+      "bytes": 7189,
+      "sha256": "cb8bfe809634dcb69b37f6559091a6dc65ad7d052341e7f67f7e7783a442a01f",
+      "classification": "rendered-page",
+      "route": "/docs/reference/data-dictionary-and-rollups/"
+    },
+    {
+      "path": "src/content/docs/reference/evidence-packets.md",
+      "bytes": 10696,
+      "sha256": "dd8784b11b3ea3f4b2b2ef50f56e10251aa9c294f397a0cd15c7333921d70f46",
+      "classification": "rendered-page",
+      "route": "/docs/reference/evidence-packets/"
+    },
+    {
+      "path": "src/content/docs/reference/export-formats.md",
+      "bytes": 8250,
+      "sha256": "8525644faf5ff03d6ca82649770334ee44be7a67bdcde05f9bc1e436cd8fd1e6",
+      "classification": "rendered-page",
+      "route": "/docs/reference/export-formats/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/automation/index.md",
+      "bytes": 6752,
+      "sha256": "8da9730e6f1997eead1c6dd4b6a5aef230bc6a8652561117aabfbeb3b1813710",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/automation/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/automation/message-fields.md",
+      "bytes": 128428,
+      "sha256": "11c101ee7d39699962271cb700ea63a841ade88d8fdfb811975a2c13861b0435",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/automation/message-fields/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/cli/exit-codes.md",
+      "bytes": 1461,
+      "sha256": "fa9e95e3c6c7a489921faffa42f268da05f11d647eba8f01fe1b5abdf2efd9b9",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/cli/exit-codes/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/cli/index.md",
+      "bytes": 3422,
+      "sha256": "b03c4a4e87c5c17e82524cac861f0457001cf6a75629ed57a1931acf5af74d0c",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/cli/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/canonical-json-fields.md",
+      "bytes": 49167,
+      "sha256": "8a5b69e433be1528810064c4096de11b4d289917a83096edd4e56171ee32e381",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/canonical-json-fields/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/csv-row-contracts.md",
+      "bytes": 44314,
+      "sha256": "8c3019c6bfb1edaccf36d1ea623e0ded843e4da43b93d69709b4e42a193e1c9e",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/csv-row-contracts/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/daily-json-fields.md",
+      "bytes": 120740,
+      "sha256": "a772877a4d60938a4620e6ec42ae86e33fe096d1994efd47d1f5da6048db7e9f",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/daily-json-fields/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/index.md",
+      "bytes": 4373,
+      "sha256": "73849a43cb24992590d475276fd5256485b39c93a504343d02b661374fc17e78",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/metric-catalog.md",
+      "bytes": 49720,
+      "sha256": "fb111a25cfedf372c5ab6eaf97d36a3dde9dd328c9c0b1a3a37855ad8745bec7",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/metric-catalog/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/metric-examples.md",
+      "bytes": 62890,
+      "sha256": "a06cc8ae93db4313b92002ca47ab378558c43f9981e2d424ec70e131ad3e292c",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/metric-examples/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/core/specialized-records.md",
+      "bytes": 35536,
+      "sha256": "313348a1c9dd82851a69c442640cfe8586cbacf2371d1db4067c8ffdceb43e10",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/core/specialized-records/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/index.md",
+      "bytes": 20997,
+      "sha256": "d249a945b01989b9032823a95f54e26906ba400fc5089bc39ea9e7e80b955e32",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/individual/filename-path-matrix.md",
+      "bytes": 3122,
+      "sha256": "d80620a285c9c94c9d55ce19b1bf9d2050c5a2d30094ec6e10005d7713c49e3b",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/individual/filename-path-matrix/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/individual/frontmatter-fields.md",
+      "bytes": 16746,
+      "sha256": "e506217499b0bf5b25614b55dc6fe19482e097979cd432693c47152290b74e19",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/individual/frontmatter-fields/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/individual/index.md",
+      "bytes": 3995,
+      "sha256": "d8b58838f3e814dab23beec206e45df76dfff985513d51d641cee66874aabd1f",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/individual/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/individual/legacy-daily-aggregate.md",
+      "bytes": 1536,
+      "sha256": "fc4784ce954becdad18438e1fea74b2e67247aa241ecde57f33dd61fd12fd312",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/individual/legacy-daily-aggregate/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/readme.md",
+      "bytes": 1118,
+      "sha256": "7c9c80b16c7ee71215904be5a4449b55f58cb1ecfaffaac11ddfe49efb39d60a",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/readme/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/rollups/aggregation-behavior.md",
+      "bytes": 103620,
+      "sha256": "1df202fcf1c09a98275209d8f269204381453e59e2fb2e785547be6c10f06971",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/rollups/aggregation-behavior/"
+    },
+    {
+      "path": "src/content/docs/reference/generated/rollups/index.md",
+      "bytes": 2107,
+      "sha256": "864cfc6140b568ffa56222935104427ba2de4abcbcf4fc1f42b4371f48c76701",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generated/rollups/"
+    },
+    {
+      "path": "src/content/docs/reference/generation.md",
+      "bytes": 6061,
+      "sha256": "700a1c1f54612de1ebd118014b3a1bd56b8789fd20797c9111d24801aaae64c8",
+      "classification": "rendered-page",
+      "route": "/docs/reference/generation/"
+    },
+    {
+      "path": "src/content/docs/reference/index.md",
+      "bytes": 7918,
+      "sha256": "b2be19aa9b8ad35d6098b17c52029274356bccf6826a834d5f3dba79491a0e42",
+      "classification": "rendered-page",
+      "route": "/docs/reference/"
+    },
+    {
+      "path": "src/content/docs/reference/individual-entry-tracking.md",
+      "bytes": 10048,
+      "sha256": "4369a11462c646fbce99e5d8d18c1607e13724f7389df00e9f348462289f21e2",
+      "classification": "rendered-page",
+      "route": "/docs/reference/individual-entry-tracking/"
+    },
+    {
+      "path": "src/content/docs/reference/integration-recipes.md",
+      "bytes": 10696,
+      "sha256": "e63b21d83f4aa7d90ddb40fa489d72f0f845108ca35a86fb8190994017dcb9fd",
+      "classification": "rendered-page",
+      "route": "/docs/reference/integration-recipes/"
+    },
+    {
+      "path": "src/content/docs/reference/other-export-surfaces.md",
+      "bytes": 4957,
+      "sha256": "c7c5451b652423a2c5fb3d066ec6325cd7fd916d2b1f50d11428edadc0c8bfb8",
+      "classification": "rendered-page",
+      "route": "/docs/reference/other-export-surfaces/"
+    },
+    {
+      "path": "src/content/docs/reference/query-manifests-and-diagnostics.md",
+      "bytes": 5723,
+      "sha256": "16db9e4afabce18e1806ad8f78e42608a1a829f2d80e399ad303f7efbae89735",
+      "classification": "rendered-page",
+      "route": "/docs/reference/query-manifests-and-diagnostics/"
+    }
+  ]
+}

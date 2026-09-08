@@ -1,0 +1,861 @@
+package com.healthmd.presentation.export
+
+import android.net.Uri
+import com.google.common.truth.Truth.assertThat
+import com.healthmd.data.export.APIEndpointExportRunner
+import com.healthmd.data.export.APIExportCredentialStore
+import com.healthmd.data.export.APIExportEnvelopeBuilder
+import com.healthmd.data.export.APIExportUploadResult
+import com.healthmd.data.export.APIExportRequestHeader
+import com.healthmd.data.export.APIExportUploader
+import com.healthmd.data.export.JsonExporter
+import com.healthmd.data.export.RawSnapshotService
+import com.healthmd.data.health.HealthProviderDiagnosticsReporter
+import com.healthmd.data.health.providers.HealthProviderCatalog
+import com.healthmd.data.health.providers.HealthProviderConnectionManager
+import com.healthmd.data.settings.ExportProfileRepository
+import com.healthmd.data.storage.FileExportManager
+import com.healthmd.domain.billing.FreemiumPolicy
+import com.healthmd.domain.distribution.DistributionPolicy
+import com.healthmd.domain.model.ActivityData
+import com.healthmd.domain.model.CompatibilitySchemaProfile
+import com.healthmd.domain.model.FormatCustomization
+import com.healthmd.domain.model.ExportFormat
+import com.healthmd.domain.model.ExportHistoryEntry
+import com.healthmd.domain.model.ExportPreview
+import com.healthmd.domain.model.ExportPreviewDay
+import com.healthmd.domain.model.ExportPreviewFile
+import com.healthmd.domain.model.ExportResult
+import com.healthmd.domain.model.ExportSettings
+import com.healthmd.domain.model.ExportTarget
+import com.healthmd.domain.model.HealthData
+import com.healthmd.domain.repository.EntitlementRepository
+import com.healthmd.domain.repository.ExportHistoryRepository
+import com.healthmd.domain.repository.ExportRepository
+import com.healthmd.domain.repository.HealthRepository
+import com.healthmd.domain.repository.SettingsRepository
+import com.healthmd.domain.review.ReviewPromptResult
+import com.healthmd.domain.review.ReviewPrompter
+import com.healthmd.presentation.common.HealthConnectActionError
+import com.healthmd.presentation.settings.SettingsViewModel
+import com.healthmd.rawexport.ExportMode
+import com.healthmd.sharedsetup.SharedSetupV2ProfileExecutionAccess
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.time.Duration
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExportViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun permissionCheckFailureIsVisibleToTheUser() = runTest {
+        val viewModel = createViewModel(
+            healthRepository = FakeHealthRepository(
+                permissionError = IllegalStateException("Health Connect setup incomplete")
+            )
+        )
+
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.hasPermissions).isFalse()
+        assertThat(viewModel.uiState.value.healthConnectNeedsSetup).isTrue()
+        assertThat(viewModel.uiState.value.healthConnectActionError)
+            .isEqualTo(HealthConnectActionError.ACCESS_CHECK_FAILED)
+
+        viewModel.clearHealthConnectActionError()
+        assertThat(viewModel.uiState.value.healthConnectActionError).isNull()
+    }
+
+    @Test
+    fun largeExportMissingHistoricalPermissionDoesNotExport() = runTest {
+        val healthRepository = FakeHealthRepository(
+            hasPermissions = true,
+            hasHistoricalReadPermission = false,
+        )
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            exportHistoryRepository = historyRepository,
+        )
+        advanceUntilIdle()
+
+        val today = LocalDate.now()
+        viewModel.setStartDate(today.minusDays(89))
+        viewModel.setEndDate(today)
+
+        assertThat(viewModel.uiState.value.requiresHistoricalReadPermission).isTrue()
+        assertThat(viewModel.uiState.value.historyPermissionNeeded).isTrue()
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(healthRepository.fetchCalls).isEqualTo(0)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+        assertThat(historyRepository.entries).isEmpty()
+        assertThat(viewModel.uiState.value.isExporting).isFalse()
+    }
+
+    @Test
+    fun recentExportWithRegularPermissionsOnlyExports() = runTest {
+        val healthRepository = FakeHealthRepository(
+            hasPermissions = true,
+            hasHistoricalReadPermission = false,
+        )
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            exportHistoryRepository = historyRepository,
+        )
+        advanceUntilIdle()
+
+        val today = LocalDate.now()
+        viewModel.setStartDate(today.minusDays(6))
+        viewModel.setEndDate(today)
+
+        assertThat(viewModel.uiState.value.requiresHistoricalReadPermission).isFalse()
+        assertThat(viewModel.uiState.value.historyPermissionNeeded).isFalse()
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(healthRepository.fetchCalls).isEqualTo(7)
+        assertThat(exportRepository.exportCalls).isEqualTo(7)
+        assertThat(historyRepository.entries).hasSize(1)
+        assertThat(historyRepository.entries.single().successCount).isEqualTo(7)
+        assertThat(historyRepository.entries.single().totalCount).isEqualTo(7)
+    }
+
+    @Test
+    fun blockedImportedActiveProfileCannotPreviewOrExportUsingLiveSettings() = runTest {
+        val healthRepository = FakeHealthRepository(hasPermissions = true)
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val profileRepository = mockk<ExportProfileRepository>()
+        coEvery { profileRepository.activeSharedSetupV2ExecutionAccess() } returns
+            SharedSetupV2ProfileExecutionAccess.DestinationRebindRequired
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            exportHistoryRepository = historyRepository,
+            exportProfileRepository = profileRepository,
+        )
+        advanceUntilIdle()
+
+        viewModel.buildPreview()
+        advanceUntilIdle()
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.profileExecutionIssue)
+            .isEqualTo(ExportProfileExecutionIssue.DESTINATION_REBIND_REQUIRED)
+        assertThat(viewModel.uiState.value.preview).isNull()
+        assertThat(viewModel.uiState.value.lastResult?.isFailure).isTrue()
+        assertThat(healthRepository.fetchCalls).isEqualTo(0)
+        assertThat(exportRepository.previewCalls).isEqualTo(0)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+        assertThat(historyRepository.entries).isEmpty()
+    }
+
+    @Test
+    fun previewDoesNotRequireAnExportDestination() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(hasPermissions = true)
+        val exportRepository = FakeExportRepository()
+        val settingsRepository = FakeSettingsRepository(initialFolderUri = null)
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+        )
+        advanceUntilIdle()
+        viewModel.setDateRange(today, today)
+
+        viewModel.buildPreview()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.folderName).isNull()
+        assertThat(viewModel.uiState.value.preview).isNotNull()
+        assertThat(viewModel.uiState.value.preview?.totalFileCount).isEqualTo(1)
+        assertThat(exportRepository.previewCalls).isEqualTo(1)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun exportFromCompletedPreviewRunsOnceAndClearsPreview() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(hasPermissions = true)
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val settingsRepository = FakeSettingsRepository()
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+            exportHistoryRepository = historyRepository,
+        )
+        advanceUntilIdle()
+        viewModel.setDateRange(today, today)
+
+        viewModel.buildPreview()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.preview).isNotNull()
+
+        viewModel.startExport()
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.preview).isNull()
+        assertThat(exportRepository.previewCalls).isEqualTo(1)
+        assertThat(exportRepository.exportCalls).isEqualTo(1)
+        assertThat(historyRepository.entries).hasSize(1)
+        assertThat(settingsRepository.getFreeExportsUsed()).isEqualTo(1)
+    }
+
+    @Test
+    fun apiExportDoesNotRequireFolderAndRecordsApiHistoryAndAccounting() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(hasPermissions = true)
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val settingsRepository = FakeSettingsRepository(
+            initialSettings = ExportSettings(
+                exportTarget = ExportTarget.API_ENDPOINT,
+                apiEndpointUrl = "https://api.example.com/healthmd",
+            ),
+            initialFolderUri = null,
+        )
+        var uploadCalls = 0
+        val uploader = object : APIExportUploader {
+            override suspend fun upload(
+                endpointUrl: String,
+                payload: String,
+                authorizationHeader: String?,
+                requestHeaders: List<APIExportRequestHeader>,
+            ): APIExportUploadResult {
+                uploadCalls++
+                return APIExportUploadResult(202)
+            }
+        }
+        val credentials = object : APIExportCredentialStore {
+            override suspend fun authorizationHeader(): String? = null
+            override suspend fun hasAuthorization(): Boolean = false
+            override suspend fun saveAuthorization(value: String) = Unit
+            override suspend fun clearAuthorization() = Unit
+        }
+        val jsonExporter = JsonExporter()
+        val apiRunner = APIEndpointExportRunner(
+            healthRepository = healthRepository,
+            envelopeBuilder = APIExportEnvelopeBuilder(jsonExporter),
+            jsonExporter = jsonExporter,
+            uploader = uploader,
+            credentialStore = credentials,
+        )
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+            exportHistoryRepository = historyRepository,
+            apiEndpointExportRunner = apiRunner,
+        )
+        advanceUntilIdle()
+        viewModel.setDateRange(today, today)
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(uploadCalls).isEqualTo(1)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+        assertThat(historyRepository.entries).hasSize(1)
+        assertThat(historyRepository.entries.single().target).isEqualTo(ExportTarget.API_ENDPOINT)
+        assertThat(historyRepository.entries.single().fileCount).isEqualTo(0)
+        assertThat(settingsRepository.getFreeExportsUsed()).isEqualTo(1)
+        assertThat(viewModel.uiState.value.exportedFolderUri).isNull()
+    }
+
+    @Test
+    fun rawPreviewAndExportUseTheRawServiceWithoutCompatibilityHealthData() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(hasPermissions = true)
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val settingsRepository = FakeSettingsRepository(
+            initialSettings = ExportSettings(exportMode = ExportMode.RAW_SNAPSHOT),
+            initialFolderUri = null,
+        )
+        var rawExportCalls = 0
+        var rawPreviewCalls = 0
+        var rawExportInteractive: Boolean? = null
+        var rawPreviewInteractive: Boolean? = null
+        val rawService = object : RawSnapshotService {
+            override suspend fun exportRange(
+                startDate: LocalDate,
+                endDate: LocalDate,
+                settings: ExportSettings,
+                target: ExportTarget,
+                expectedDestinationFingerprint: String?,
+                allowInteractiveRouteConsent: Boolean,
+            ): ExportResult {
+                rawExportCalls++
+                rawExportInteractive = allowInteractiveRouteConsent
+                return ExportResult(1, 1, target = target)
+            }
+
+            override suspend fun previewRange(
+                startDate: LocalDate,
+                endDate: LocalDate,
+                settings: ExportSettings,
+                allowInteractiveRouteConsent: Boolean,
+            ): ExportPreview {
+                rawPreviewCalls++
+                rawPreviewInteractive = allowInteractiveRouteConsent
+                return ExportPreview(
+                    requestedDateCount = 3,
+                    previewedDateCount = 3,
+                    isTruncated = false,
+                    days = listOf(
+                        ExportPreviewDay(
+                            date = startDate,
+                            files = listOf(
+                                ExportPreviewFile(
+                                    format = ExportFormat.JSON,
+                                    relativePath = "health/raw/snapshot.json",
+                                    byteCount = 15,
+                                    content = "{\"records\":[]}",
+                                ),
+                            ),
+                            requestedDates = listOf(startDate, startDate.plusDays(1), endDate),
+                        ),
+                    ),
+                    isRangeArtifact = true,
+                )
+            }
+        }
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+            exportHistoryRepository = historyRepository,
+            rawSnapshotService = rawService,
+        )
+        advanceUntilIdle()
+        viewModel.setDateRange(today.minusDays(2), today)
+
+        viewModel.buildPreview()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.folderName).isNull()
+        assertThat(exportRepository.previewCalls).isEqualTo(0)
+        assertThat(rawPreviewCalls).isEqualTo(1)
+        assertThat(rawPreviewInteractive).isFalse()
+        assertThat(viewModel.uiState.value.preview?.totalFileCount).isEqualTo(1)
+        assertThat(viewModel.uiState.value.preview?.isRangeArtifact).isTrue()
+
+        val folderUri = mockk<Uri>()
+        every { folderUri.toString() } returns "content://health-md"
+        viewModel.onFolderSelected(folderUri)
+        advanceUntilIdle()
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(rawExportCalls).isEqualTo(1)
+        assertThat(rawExportInteractive).isTrue()
+        assertThat(healthRepository.fetchCalls).isEqualTo(0)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+        assertThat(historyRepository.entries.single().totalCount).isEqualTo(1)
+        assertThat(settingsRepository.getFreeExportsUsed()).isEqualTo(1)
+    }
+
+    @Test
+    fun rangeInsideThirtyDaysFromTodayButOlderThanFirstGrantNeedsHistoricalPermission() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(
+            hasPermissions = true,
+            hasHistoricalReadPermission = false,
+        )
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val settingsRepository = FakeSettingsRepository(
+            initialFirstHealthPermissionGrantDate = today,
+        )
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+            exportHistoryRepository = historyRepository,
+        )
+        advanceUntilIdle()
+
+        viewModel.setStartDate(today.minusDays(30))
+        viewModel.setEndDate(today.minusDays(26))
+
+        assertThat(viewModel.uiState.value.requiresHistoricalReadPermission).isTrue()
+        assertThat(viewModel.uiState.value.historyPermissionNeeded).isTrue()
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(healthRepository.fetchCalls).isEqualTo(0)
+        assertThat(exportRepository.exportCalls).isEqualTo(0)
+        assertThat(historyRepository.entries).isEmpty()
+    }
+
+    @Test
+    fun allTimeExportDoesNotRequireHistoryWhenAllVisibleDataIsRecent() = runTest {
+        val today = LocalDate.now()
+        val healthRepository = FakeHealthRepository(
+            hasPermissions = true,
+            hasHistoricalReadPermission = false,
+            earliestDataDate = today.minusDays(6),
+        )
+        val exportRepository = FakeExportRepository()
+        val historyRepository = FakeExportHistoryRepository()
+        val viewModel = createViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            exportHistoryRepository = historyRepository,
+        )
+        advanceUntilIdle()
+
+        viewModel.selectAllTime()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.allTimeSelected).isTrue()
+        assertThat(viewModel.uiState.value.requiresHistoricalReadPermission).isFalse()
+        assertThat(viewModel.uiState.value.historyPermissionNeeded).isFalse()
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(healthRepository.fetchCalls).isEqualTo(7)
+        assertThat(exportRepository.exportCalls).isEqualTo(7)
+        assertThat(historyRepository.entries).hasSize(1)
+    }
+
+    @Test
+    fun bothResetActionsUseNewInstallAnalyticalDefaults() = runTest {
+        val frozen = ExportSettings(
+            exportTarget = ExportTarget.API_ENDPOINT,
+            apiEndpointUrl = "https://example.test/raw",
+            formatCustomization = FormatCustomization(
+                compatibilitySchemaProfile = CompatibilitySchemaProfile.IOS_V4_FROZEN,
+            ),
+        )
+        val exportSettings = FakeSettingsRepository(initialSettings = frozen)
+        val exportViewModel = createViewModel(
+            healthRepository = FakeHealthRepository(hasPermissions = true),
+            settingsRepository = exportSettings,
+        )
+        advanceUntilIdle()
+
+        exportViewModel.resetSettings()
+        advanceUntilIdle()
+
+        val exportReset = exportSettings.getExportSettings()
+        assertThat(exportReset.formatCustomization.compatibilitySchemaProfile)
+            .isEqualTo(CompatibilitySchemaProfile.ANDROID_ANALYTICAL_V5)
+        assertThat(exportReset.formatCustomization.includeAndroidNativeFields).isTrue()
+        assertThat(exportReset.exportTarget).isEqualTo(ExportTarget.API_ENDPOINT)
+        assertThat(exportReset.apiEndpointUrl).isEqualTo("https://example.test/raw")
+
+        val settingsRepository = FakeSettingsRepository(initialSettings = frozen)
+        val settingsViewModel = SettingsViewModel(
+            settingsRepository,
+            mockk<HealthProviderCatalog>(relaxed = true),
+            mockk<HealthProviderConnectionManager>(relaxed = true),
+            mockk<HealthProviderDiagnosticsReporter>(relaxed = true),
+            FakeBillingRepository(),
+            DistributionPolicy.play(),
+        )
+        settingsViewModel.resetSettings()
+        advanceUntilIdle()
+
+        val settingsReset = settingsRepository.getExportSettings()
+        assertThat(settingsReset.formatCustomization.compatibilitySchemaProfile)
+            .isEqualTo(CompatibilitySchemaProfile.ANDROID_ANALYTICAL_V5)
+        assertThat(settingsReset.formatCustomization.includeAndroidNativeFields).isTrue()
+    }
+
+    @Test
+    fun failedReviewRequestRemainsEligibleForLaterSuccessfulExport() = runTest {
+        val settingsRepository = FakeSettingsRepository(initialSuccessfulExportCount = 1)
+        val viewModel = createViewModel(
+            healthRepository = FakeHealthRepository(hasPermissions = true),
+            settingsRepository = settingsRepository,
+        )
+        advanceUntilIdle()
+        val reviewRequests = mutableListOf<Unit>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.requestReview.toList(reviewRequests)
+        }
+
+        viewModel.startExport()
+        advanceUntilIdle()
+        assertThat(reviewRequests).hasSize(1)
+        assertThat(settingsRepository.lastReviewAttemptEpochMillis).isNull()
+
+        viewModel.onReviewRequestFailed()
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(reviewRequests).hasSize(2)
+        assertThat(settingsRepository.lastReviewAttemptEpochMillis).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun completedReviewFlowRecordsAttemptAndStartsCooldown() = runTest {
+        val settingsRepository = FakeSettingsRepository(initialSuccessfulExportCount = 1)
+        val viewModel = createViewModel(
+            healthRepository = FakeHealthRepository(hasPermissions = true),
+            settingsRepository = settingsRepository,
+        )
+        advanceUntilIdle()
+        val reviewRequests = mutableListOf<Unit>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.requestReview.toList(reviewRequests)
+        }
+
+        viewModel.startExport()
+        advanceUntilIdle()
+        val completedAt = System.currentTimeMillis()
+        viewModel.onReviewFlowCompleted(completedAt)
+        advanceUntilIdle()
+
+        assertThat(settingsRepository.lastReviewAttemptEpochMillis).isEqualTo(completedAt)
+
+        viewModel.startExport()
+        advanceUntilIdle()
+        assertThat(reviewRequests).hasSize(1)
+        collector.cancel()
+    }
+
+    @Test
+    fun recentReviewAttemptSuppressesPrompt() = runTest {
+        val recentAttempt = System.currentTimeMillis() - Duration.ofDays(1).toMillis()
+        val settingsRepository = FakeSettingsRepository(
+            initialSuccessfulExportCount = 1,
+            initialLastReviewAttemptEpochMillis = recentAttempt,
+        )
+        val viewModel = createViewModel(
+            healthRepository = FakeHealthRepository(hasPermissions = true),
+            settingsRepository = settingsRepository,
+        )
+        advanceUntilIdle()
+        val reviewRequests = mutableListOf<Unit>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.requestReview.toList(reviewRequests)
+        }
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(reviewRequests).isEmpty()
+        collector.cancel()
+    }
+
+    @Test
+    fun elapsedReviewCooldownAllowsAnotherPrompt() = runTest {
+        val oldAttempt = System.currentTimeMillis() - Duration.ofDays(121).toMillis()
+        val settingsRepository = FakeSettingsRepository(
+            initialSuccessfulExportCount = 1,
+            initialLastReviewAttemptEpochMillis = oldAttempt,
+        )
+        val viewModel = createViewModel(
+            healthRepository = FakeHealthRepository(hasPermissions = true),
+            settingsRepository = settingsRepository,
+        )
+        advanceUntilIdle()
+        val reviewRequests = mutableListOf<Unit>()
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.requestReview.toList(reviewRequests)
+        }
+
+        viewModel.startExport()
+        advanceUntilIdle()
+
+        assertThat(reviewRequests).hasSize(1)
+        collector.cancel()
+    }
+
+    private fun allowedProfileRepository() = mockk<ExportProfileRepository> {
+        coEvery { activeSharedSetupV2ExecutionAccess() } returns
+            SharedSetupV2ProfileExecutionAccess.Allowed
+    }
+
+    private fun createViewModel(
+        healthRepository: HealthRepository,
+        exportRepository: ExportRepository = FakeExportRepository(),
+        settingsRepository: SettingsRepository = FakeSettingsRepository(),
+        exportProfileRepository: ExportProfileRepository = allowedProfileRepository(),
+        entitlementRepository: EntitlementRepository = FakeBillingRepository(),
+        exportHistoryRepository: ExportHistoryRepository = FakeExportHistoryRepository(),
+        apiEndpointExportRunner: APIEndpointExportRunner? = null,
+        rawSnapshotService: RawSnapshotService? = null,
+    ): ExportViewModel {
+        val fileExportManager = mockk<FileExportManager>(relaxed = true)
+        every { fileExportManager.getFolderDisplayName(any()) } returns "Health.md"
+
+        return ExportViewModel(
+            healthRepository = healthRepository,
+            exportRepository = exportRepository,
+            settingsRepository = settingsRepository,
+            exportProfileRepository = exportProfileRepository,
+            entitlementRepository = entitlementRepository,
+            distributionPolicy = DistributionPolicy.play(),
+            reviewPrompter = FakeReviewPrompter(),
+            exportHistoryRepository = exportHistoryRepository,
+            fileExportManager = fileExportManager,
+            apiEndpointExportRunner = apiEndpointExportRunner,
+            rawSnapshotExportRunner = rawSnapshotService,
+        )
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule(
+    private val testDispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+    override fun starting(description: Description) {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    override fun finished(description: Description) {
+        Dispatchers.resetMain()
+    }
+}
+
+private class FakeHealthRepository(
+    private val hasPermissions: Boolean = true,
+    private val hasHistoricalReadPermission: Boolean = true,
+    private val earliestDataDate: LocalDate? = null,
+    private val permissionError: Throwable? = null,
+) : HealthRepository {
+    var fetchCalls = 0
+        private set
+
+    override suspend fun fetchHealthData(date: LocalDate): HealthData {
+        fetchCalls++
+        return HealthData(
+            date = date,
+            activity = ActivityData(steps = 1),
+        )
+    }
+
+    override suspend fun isAvailable(): Boolean = true
+
+    override suspend fun hasPermissions(): Boolean =
+        permissionError?.let { throw it } ?: hasPermissions
+
+    override suspend fun hasHistoricalReadPermission(): Boolean = hasHistoricalReadPermission
+
+    override suspend fun hasBackgroundReadPermission(): Boolean = true
+
+    override suspend fun getEarliestDataDate(): LocalDate? = earliestDataDate
+
+    override fun isBeforeFirstUnlock(): Boolean = false
+}
+
+private class FakeExportRepository : ExportRepository {
+    var exportCalls = 0
+        private set
+    var previewCalls = 0
+        private set
+
+    override suspend fun exportHealthData(data: HealthData, settings: ExportSettings): Boolean {
+        exportCalls++
+        return true
+    }
+
+    override suspend fun previewHealthData(data: HealthData, settings: ExportSettings): ExportPreviewDay {
+        previewCalls++
+        return ExportPreviewDay(
+            date = data.date,
+            files = listOf(
+                ExportPreviewFile(
+                    format = ExportFormat.MARKDOWN,
+                    relativePath = "health/${data.date}.md",
+                    byteCount = 7,
+                    content = "preview",
+                )
+            ),
+        )
+    }
+
+    override suspend fun hasExportFolder(): Boolean = true
+
+    override fun getExportFolderName(): String? = "Health.md"
+}
+
+private class FakeSettingsRepository(
+    initialFirstHealthPermissionGrantDate: LocalDate? = null,
+    initialSettings: ExportSettings = ExportSettings(),
+    initialFolderUri: String? = "content://health-md",
+    initialSuccessfulExportCount: Int = 0,
+    initialLastReviewAttemptEpochMillis: Long? = null,
+) : SettingsRepository {
+    private val exportSettingsState = MutableStateFlow(initialSettings)
+    private val exportFolderUriState = MutableStateFlow(initialFolderUri)
+    private val freeExportsUsedState = MutableStateFlow(0)
+    private val isPurchasedState = MutableStateFlow(false)
+    private val hasCompletedOnboardingState = MutableStateFlow(true)
+    private val selectedHealthProviderIdState = MutableStateFlow("health_connect")
+    private val connectedHealthProviderIdsState = MutableStateFlow(setOf("health_connect"))
+    private val firstHealthPermissionGrantDateState = MutableStateFlow(initialFirstHealthPermissionGrantDate)
+    private val lastPresentedReleaseVersionState = MutableStateFlow<String?>(null)
+    var successfulExportCount = initialSuccessfulExportCount
+        private set
+    var lastReviewAttemptEpochMillis = initialLastReviewAttemptEpochMillis
+        private set
+
+    override val exportSettings: Flow<ExportSettings> = exportSettingsState
+    override val exportFolderUri: Flow<String?> = exportFolderUriState
+    override val freeExportsUsed: Flow<Int> = freeExportsUsedState
+    override val freeExportsRemaining: Flow<Int> = freeExportsUsedState.map { FreemiumPolicy.remainingExports(it) }
+    override val isPurchased: Flow<Boolean> = isPurchasedState
+    override val hasCompletedOnboarding: Flow<Boolean> = hasCompletedOnboardingState
+    override val selectedHealthProviderId: Flow<String> = selectedHealthProviderIdState
+    override val connectedHealthProviderIds: Flow<Set<String>> = connectedHealthProviderIdsState
+    override val firstHealthPermissionGrantDate: Flow<LocalDate?> = firstHealthPermissionGrantDateState
+    override val lastPresentedReleaseVersion: Flow<String?> = lastPresentedReleaseVersionState
+
+    override suspend fun updateExportSettings(settings: ExportSettings) {
+        exportSettingsState.value = settings
+    }
+
+    override suspend fun getExportSettings(): ExportSettings = exportSettingsState.value
+
+    override suspend fun saveExportFolderUri(uri: String) {
+        exportFolderUriState.value = uri
+    }
+
+    override suspend fun getExportFolderUri(): String? = exportFolderUriState.value
+
+    override suspend fun recordFreeExportUse() {
+        freeExportsUsedState.value = FreemiumPolicy.sanitizedUsedCount(freeExportsUsedState.value + 1)
+    }
+
+    override suspend fun decrementFreeExports() {
+        recordFreeExportUse()
+    }
+
+    override suspend fun resetFreeExports() {
+        freeExportsUsedState.value = 0
+    }
+
+    override suspend fun getFreeExportsUsed(): Int = freeExportsUsedState.value
+
+    override suspend fun getFreeExportsRemaining(): Int = FreemiumPolicy.remainingExports(freeExportsUsedState.value)
+
+    override suspend fun setPurchased(purchased: Boolean) {
+        val wasPurchased = isPurchasedState.value
+        isPurchasedState.value = purchased
+        if (purchased && !wasPurchased) resetFreeExports()
+    }
+
+    override suspend fun resolveOnboardingCompletion(): Boolean =
+        hasCompletedOnboardingState.value
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        hasCompletedOnboardingState.value = completed
+    }
+
+    override suspend fun getSuccessfulExportCount(): Int = successfulExportCount
+
+    override suspend fun incrementSuccessfulExportCount() {
+        successfulExportCount++
+    }
+
+    override suspend fun getLastReviewAttemptEpochMillis(migrationEpochMillis: Long): Long? =
+        lastReviewAttemptEpochMillis
+
+    override suspend fun recordReviewAttempt(epochMillis: Long) {
+        lastReviewAttemptEpochMillis = epochMillis
+    }
+
+    override suspend fun getSelectedHealthProviderId(): String = selectedHealthProviderIdState.value
+
+    override suspend fun setSelectedHealthProviderId(providerId: String) {
+        selectedHealthProviderIdState.value = providerId
+    }
+
+    override suspend fun getConnectedHealthProviderIds(): Set<String> = connectedHealthProviderIdsState.value
+
+    override suspend fun setHealthProviderConnected(providerId: String, connected: Boolean) {
+        connectedHealthProviderIdsState.value = if (connected) {
+            connectedHealthProviderIdsState.value + providerId
+        } else {
+            connectedHealthProviderIdsState.value - providerId
+        }
+    }
+
+    override suspend fun getFirstHealthPermissionGrantDate(): LocalDate? = firstHealthPermissionGrantDateState.value
+
+    override suspend fun recordHealthPermissionGrantDateIfAbsent(date: LocalDate) {
+        if (firstHealthPermissionGrantDateState.value == null) {
+            firstHealthPermissionGrantDateState.value = date
+        }
+    }
+
+    override suspend fun getLastPresentedReleaseVersion(): String? = lastPresentedReleaseVersionState.value
+
+    override suspend fun setLastPresentedReleaseVersion(version: String) {
+        lastPresentedReleaseVersionState.value = version
+    }
+}
+
+private class FakeBillingRepository : EntitlementRepository {
+    override val isUnlocked: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+    override fun refresh() = Unit
+    override fun debugSetUnlocked(unlocked: Boolean) = Unit
+    override fun debugReset() = Unit
+}
+
+private class FakeReviewPrompter : ReviewPrompter {
+    override val isAvailable: Boolean = true
+    override suspend fun prompt(activity: android.app.Activity): ReviewPromptResult =
+        ReviewPromptResult.Completed
+}
+
+private class FakeExportHistoryRepository : ExportHistoryRepository {
+    val entries = mutableListOf<ExportHistoryEntry>()
+
+    override fun getAllEntries(): Flow<List<ExportHistoryEntry>> = MutableStateFlow(entries)
+
+    override suspend fun insertEntry(entry: ExportHistoryEntry) {
+        entries += entry
+    }
+
+    override suspend fun deleteEntry(id: Long) = Unit
+
+    override suspend fun clearAll() {
+        entries.clear()
+    }
+}

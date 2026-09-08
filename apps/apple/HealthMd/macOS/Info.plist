@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_healthmd-sync._tcp</string>
+		<string>_healthmd-sync._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Health.md uses your local network to receive iPhone-configured exports and save them to your selected Mac folder.</string>
+	<key>PRICING_ANALYTICS_ENDPOINT_URL</key>
+	<string>$(PRICING_ANALYTICS_ENDPOINT_URL)</string>
+	<key>PRICING_ANALYTICS_INGEST_TOKEN</key>
+	<string>$(PRICING_ANALYTICS_INGEST_TOKEN)</string>
+</dict>
+</plist>
