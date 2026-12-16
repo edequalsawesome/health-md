@@ -1,7 +1,7 @@
 import Foundation
 
 enum WatchHealthSnapshotStore {
-    private static let suiteName = "group.com.codybontecou.obsidianhealth.watch"
+    private static let suiteName = "group.com.edequalsawesome.healthmd.watch"
     private static let key = "watchHealthSnapshot.v1"
 
     static func load() -> WatchHealthSnapshot? {

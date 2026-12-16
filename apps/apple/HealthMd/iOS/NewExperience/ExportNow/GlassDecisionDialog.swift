@@ -69,7 +69,7 @@ struct GlassDecisionDialog: View {
         switch role {
         case .primary: return palette.accentInk
         case .secondary: return palette.text
-        case .cancel: return palette.muted
+        case .cancel: return palette.sec
         }
     }
 }

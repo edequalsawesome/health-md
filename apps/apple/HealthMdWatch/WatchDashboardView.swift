@@ -3,12 +3,12 @@ import WidgetKit
 
 /// WatchDashboardG colours.
 private enum WatchGlass {
-    static let accent = Color(red: 0xCD / 255, green: 0xB6 / 255, blue: 0xFF / 255)
-    static let label = Color(red: 0xDA / 255, green: 0xD4 / 255, blue: 0xE8 / 255)
-    static let hrv = Color(red: 0x5E / 255, green: 0xD3 / 255, blue: 0xB0 / 255)
-    static let heart = Color(red: 0xFF / 255, green: 0x7A / 255, blue: 0x93 / 255)
-    static let steps = Color(red: 0xA6 / 255, green: 0xF2 / 255, blue: 0x5F / 255)
-    static let oxygen = Color(red: 0x5E / 255, green: 0xD3 / 255, blue: 0xF2 / 255)
+    static let accent = Color(red: 0xCB / 255, green: 0xA6 / 255, blue: 0xF7 / 255)
+    static let label = Color(red: 0xCD / 255, green: 0xD6 / 255, blue: 0xF4 / 255)
+    static let hrv = Color(red: 0x94 / 255, green: 0xE2 / 255, blue: 0xD5 / 255)
+    static let heart = Color(red: 0xF3 / 255, green: 0x8B / 255, blue: 0xA8 / 255)
+    static let steps = Color(red: 0xA6 / 255, green: 0xE3 / 255, blue: 0xA1 / 255)
+    static let oxygen = Color(red: 0x89 / 255, green: 0xDC / 255, blue: 0xEB / 255)
     // Softened orange / yellow / blue: the hue families the complications use for move,
     // exercise and stand.
     static let move = Color(red: 0xFF / 255, green: 0x8A / 255, blue: 0x5B / 255)
@@ -183,7 +183,7 @@ struct WatchDashboardView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 2)
         }
-        .background(Color.black)
+        .background(Color(red: 30.0 / 255, green: 30.0 / 255, blue: 46.0 / 255))
         .task { await viewModel.refresh() }
     }
 
@@ -275,7 +275,7 @@ struct WatchDashboardView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(WatchGlass.accent)
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Color(red: 30.0 / 255, green: 30.0 / 255, blue: 46.0 / 255))
                 .disabled(viewModel.isAuthorizationButtonDisabled)
             }
 

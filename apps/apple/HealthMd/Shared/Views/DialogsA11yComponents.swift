@@ -447,7 +447,7 @@ private struct GeistDialogButtonStyle: ButtonStyle {
         switch role {
         case .primary: Color.bgPrimary
         case .secondary: Color.textPrimary
-        case .destructive: Color.white
+        case .destructive: Color.bgPrimary
         }
     }
 

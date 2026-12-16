@@ -33,7 +33,9 @@ struct GlassClinicAccessScreen: View {
                 } else if status.active {
                     sharingSection
                     uploadTokenSection
-                    syncRequestsSection
+                    if syncRequests.isServiceAvailable || syncRequests.isEnabled {
+                        syncRequestsSection
+                    }
                 } else if status.enrollmentPending {
                     recoverySection
                 } else {

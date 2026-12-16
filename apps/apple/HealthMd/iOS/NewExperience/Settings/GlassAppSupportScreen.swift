@@ -138,10 +138,12 @@ struct GlassAppSupportScreen: View {
                     #if DEBUG
                     GlassSectionLabel(title: String(localized: "Developer · debug builds only"))
                     GlassPanel {
-                        GlassSettingsRow(
-                            title: isRunningDebug ? String(localized: "Running…") : String(localized: "Test worker ↔ Apple end-to-end"),
-                            action: runReceiptVerification
-                        )
+                        if !PurchaseManager.shared.hasPersonalAccess {
+                            GlassSettingsRow(
+                                title: isRunningDebug ? String(localized: "Running…") : String(localized: "Test worker ↔ Apple end-to-end"),
+                                action: runReceiptVerification
+                            )
+                        }
                         GlassSettingsRow(title: String(localized: "Reset onboarding state"), showsDivider: true) {
                             // Fresh-install state: onboarding and the release note it marks as seen.
                             UserDefaults.standard.removeObject(forKey: "hasCompletedOnboarding")

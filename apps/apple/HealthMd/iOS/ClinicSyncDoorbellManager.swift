@@ -31,6 +31,7 @@ final class ClinicSyncDoorbellManager: ObservableObject {
     @Published private(set) var state: State = .disabled
 
     private let store: any ClinicSyncDoorbellStoring
+    let isServiceAvailable: Bool
     private let worker: any ClinicSyncWakeServing
     private let messenger: any ClinicSyncControlSending
     private let defaults: UserDefaults
@@ -59,6 +60,7 @@ final class ClinicSyncDoorbellManager: ObservableObject {
     ) {
         let push = PushRegistrationManager.shared
         self.store = store
+        self.isServiceAvailable = worker != nil
         self.worker = worker ?? DirectWakeWorkerClient(pushRegistration: push)
         self.messenger = messenger ?? APIExportClinicControlSender()
         self.defaults = defaults
@@ -85,12 +87,17 @@ final class ClinicSyncDoorbellManager: ObservableObject {
 
     /// Requests are possible only for an active sponsorship with authorized sharing.
     var canEnable: Bool {
+        guard isServiceAvailable else { return false }
         let status = clinicStatus()
         return status.active && status.sharingAuthorized && status.endpoint != nil
     }
 
     func enable() async {
         guard state != .updating, store.load() == nil else { return }
+        guard isServiceAvailable else {
+            state = .unavailable(reason: "Sync requests are unavailable in this personal build.")
+            return
+        }
         let status = clinicStatus()
         guard status.active, status.sharingAuthorized, let endpoint = status.endpoint,
               let endpointURL = URL(string: endpoint) else {

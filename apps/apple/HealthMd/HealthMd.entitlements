@@ -10,7 +10,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.codybontecou.obsidianhealth</string>
+		<string>group.com.edequalsawesome.healthmd</string>
 	</array>
 </dict>
 </plist>

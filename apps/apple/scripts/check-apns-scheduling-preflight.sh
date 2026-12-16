@@ -3,10 +3,8 @@
 #
 # Usage: scripts/check-apns-scheduling-preflight.sh
 #
-# Fails release if the iOS production APNs entitlement, silent-push background
-# mode, background-task identifier, or source bridge contract for server-driven
-# scheduled exports is accidentally removed or pointed at a non-production APNs
-# environment.
+# Checks the production APNs entitlement, background tasks, and scheduling
+# bridge. The personal build leaves the upstream worker endpoint unset.
 
 set -euo pipefail
 
@@ -131,7 +129,7 @@ source_contains "${IOS_APP_DELEGATE}" "performSilentPushExport(fireDate: fireDat
 
 echo ""
 echo "Checking PushRegistrationManager worker contract..."
-source_contains "${PUSH_REGISTRATION_MANAGER}" "URL(string: \"https://healthmd-receipt-verifier.costream.workers.dev\")" "PushRegistrationManager uses the production worker endpoint"
+source_contains "${PUSH_REGISTRATION_MANAGER}" "baseURL: URL? = nil" "The personal build disables the scheduling worker by default"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "postJSON(path: \"/devices/register\", body: body, label: \"register\")" "PushRegistrationManager registers APNs device tokens"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "postJSON(path: \"/schedules/upsert\", body: body, label: \"schedule\")" "PushRegistrationManager upserts schedules"
 source_contains "${PUSH_REGISTRATION_MANAGER}" "let userId: String" "Worker payload includes userId"

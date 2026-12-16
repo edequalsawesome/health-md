@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colours from `docs/design/liquid-glass/tokens.json`. The solid variants drive both
+/// Catppuccin Latte and Mocha colors for the personal build. The solid variants drive both
 /// Reduce Transparency and the fallback on systems without Liquid Glass.
 struct GlassPalette: Equatable {
     let fill, fillText, partial, bg, text, sec, muted, accent, accentInk, track: Color
@@ -13,36 +13,36 @@ struct GlassPalette: Equatable {
     }
 
     static let dark = GlassPalette(
-        fill: .glassHex(0x3B3058), fillText: .glassHex(0xFFFFFF), partial: .glassWhite(0.07),
-        bg: .glassHex(0x0E0E11), text: .glassHex(0xFFFFFF), sec: .glassHex(0xDAD4E8),
-        muted: .glassHex(0xB3ABC6), accent: .glassHex(0xCDB6FF), accentInk: .glassHex(0x1A0F33),
-        track: .glassWhite(0.20), coral: .glassHex(0xFFA184), ok: .glassHex(0x8BF0B4),
+        fill: .glassHex(0x45475A), fillText: .glassHex(0xFFFFFF), partial: .glassWhite(0.07),
+        bg: .glassHex(0x1E1E2E), text: .glassHex(0xFFFFFF), sec: .glassHex(0xBAC2DE),
+        muted: .glassHex(0xA6ADC8), accent: .glassHex(0xCBA6F7), accentInk: .glassHex(0x1E1E2E),
+        track: .glassWhite(0.20), coral: .glassHex(0xFAB387), ok: .glassHex(0xA6E3A1),
         surface: .glassWhite(0.10), surface2: .glassWhite(0.18), line: .glassWhite(0.14),
         glass: .glassWhite(0.06), glassStrong: .glassWhite(0.12), edge: .glassWhite(0.12),
-        hi: .glassWhite(0.22), tint: .glassHex(0xCDB6FF, opacity: 0.30),
+        hi: .glassWhite(0.22), tint: .glassHex(0xCBA6F7, opacity: 0.30),
         profile2: .glassHex(0x7DB4FF), profile3: .glassHex(0x5ED3B0), profile4: .glassHex(0xF2B266)
     )
 
     static let light = GlassPalette(
-        fill: .glassHex(0xDCCFFA), fillText: .glassHex(0x2D1F4F), partial: .glassWhite(0.9),
-        bg: .glassHex(0xF2F2F5), text: .glassHex(0x14101D), sec: .glassHex(0x3B3550),
-        muted: .glassHex(0x575070), accent: .glassHex(0x6A3FE0), accentInk: .glassHex(0xFFFFFF),
-        track: .glassHex(0x14101D, opacity: 0.14), coral: .glassHex(0xB93C0A), ok: .glassHex(0x15803D),
-        surface: .glassWhite(0.5), surface2: .glassWhite(0.85), line: .glassHex(0x14101D, opacity: 0.08),
-        glass: .glassWhite(0.72), glassStrong: .glassWhite(0.92), edge: .glassHex(0x14101D, opacity: 0.06),
-        hi: .glassWhite(1), tint: .glassHex(0x6A3FE0, opacity: 0.16),
+        fill: .glassHex(0xDCCEF6), fillText: .glassHex(0x2D1F4F), partial: .glassWhite(0.9),
+        bg: .glassHex(0xEFF1F5), text: .glassHex(0x4C4F69), sec: .glassHex(0x5C5F77),
+        muted: .glassHex(0x5C5F77), accent: .glassHex(0x6C20C4), accentInk: .glassHex(0xFFFFFF),
+        track: .glassHex(0x4C4F69, opacity: 0.14), coral: .glassHex(0xAE0B2D), ok: .glassHex(0x146625),
+        surface: .glassWhite(0.5), surface2: .glassWhite(0.85), line: .glassHex(0x4C4F69, opacity: 0.08),
+        glass: .glassWhite(0.72), glassStrong: .glassWhite(0.92), edge: .glassHex(0x4C4F69, opacity: 0.06),
+        hi: .glassWhite(1), tint: .glassHex(0x6C20C4, opacity: 0.16),
         profile2: .glassHex(0x2F6FD6), profile3: .glassHex(0x0E8A6A), profile4: .glassHex(0xB26A00)
     )
 
     static let reduceTransparencyDark = dark.replacingSurfaces(
-        surface2: .glassHex(0x2A2A31), glass: .glassHex(0x1C1C21), glassStrong: .glassHex(0x28282F),
-        edge: .glassHex(0x2E2E36), hi: .glassWhite(0)
+        surface2: .glassHex(0x45475A), glass: .glassHex(0x313244), glassStrong: .glassHex(0x45475A),
+        edge: .glassHex(0x585B70), hi: .glassWhite(0)
     )
 
     /// Not in `tokens.json`: derived with opaque equivalents of the light surfaces.
     static let reduceTransparencyLight = light.replacingSurfaces(
-        surface2: .glassHex(0xFFFFFF), glass: .glassHex(0xFAFAFC), glassStrong: .glassHex(0xFFFFFF),
-        edge: .glassHex(0xE2E1E7), hi: .glassWhite(0)
+        surface2: .glassHex(0xFFFFFF), glass: .glassHex(0xE6E9EF), glassStrong: .glassHex(0xFFFFFF),
+        edge: .glassHex(0xCCD0DA), hi: .glassWhite(0)
     )
 
     static func resolved(colorScheme: ColorScheme, reduceTransparency: Bool) -> GlassPalette {

@@ -251,21 +251,23 @@ struct GlassCLIDestinationScreen: View {
                     GlassSettingsBadge(title: String(localized: "Paired"), tone: directCLIEnabled ? .ok : .off)
                 }
                 .accessibilityElement(children: .combine)
-                GlassToggleRow(
-                    title: String(localized: "Wake requests"),
-                    subtitle: horizontalSizeClass == .regular
-                        ? String(localized: "Notify me when the CLI is waiting")
-                        : String(localized: "Notify me when the CLI is waiting for this phone"),
-                    isOn: wake
-                )
-                .disabled(directWakeManager.state == .enrolling)
-                .overlay(alignment: .top) { divider }
-                if case .unavailable(let reason) = directWakeManager.state {
-                    Text(reason)
-                        .glassFont(.rowSubtitle)
-                        .foregroundStyle(palette.muted)
-                        .padding(.horizontal, GlassMetrics.panelPadding)
-                        .padding(.bottom, 8)
+                if directWakeManager.isServiceAvailable {
+                    GlassToggleRow(
+                        title: String(localized: "Wake requests"),
+                        subtitle: horizontalSizeClass == .regular
+                            ? String(localized: "Notify me when the CLI is waiting")
+                            : String(localized: "Notify me when the CLI is waiting for this phone"),
+                        isOn: wake
+                    )
+                    .disabled(directWakeManager.state == .enrolling)
+                    .overlay(alignment: .top) { divider }
+                    if case .unavailable(let reason) = directWakeManager.state {
+                        Text(reason)
+                            .glassFont(.rowSubtitle)
+                            .foregroundStyle(palette.muted)
+                            .padding(.horizontal, GlassMetrics.panelPadding)
+                            .padding(.bottom, 8)
+                    }
                 }
                 Button(role: .destructive) {
                     configurationProtection.performConfigurationChange {

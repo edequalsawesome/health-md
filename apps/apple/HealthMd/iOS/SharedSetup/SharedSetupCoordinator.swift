@@ -1589,6 +1589,7 @@ struct SharedSetupFlowView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(String(localized: "Apply")) { applySelected(preview) }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.bgPrimary)
                     .disabled(!selectionAvailable || !coordinator.canApplyV2(
                         selectedBundleIDs: orderedV2Selection(in: preview)
                     ))
@@ -1686,6 +1687,7 @@ struct SharedSetupFlowView: View {
                 }
                 Button("Finish Setup") { coordinator.finish(); dismiss() }
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.bgPrimary)
                     .accessibilityIdentifier(AccessibilityID.SharedSetup.finish)
             }
         }

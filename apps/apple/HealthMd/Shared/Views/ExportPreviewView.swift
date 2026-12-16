@@ -658,6 +658,7 @@ struct ExportPreviewView: View {
                 Label("Request Additional Access", systemImage: "lock.open")
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.bgPrimary)
             .controlSize(.small)
             .accessibilityIdentifier(AccessibilityID.ExportPreview.permissionHelpButton)
         }

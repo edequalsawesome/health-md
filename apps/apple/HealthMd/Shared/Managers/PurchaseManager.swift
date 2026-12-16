@@ -156,6 +156,8 @@ final class PurchaseManager: ObservableObject {
 
     static let shared = PurchaseManager()
 
+    let hasPersonalAccess: Bool
+
     // MARK: - Configuration
 
     /// Product IDs expected by the rollout; store activation is a release prerequisite.
@@ -278,6 +280,7 @@ final class PurchaseManager: ObservableObject {
 
     /// True when the user may perform an export (unlocked or within free quota).
     var canExport: Bool {
+        if hasPersonalAccess { return true }
         if TestMode.isUITesting {
             return TestMode.purchaseUnlocked || freeExportsUsed < Self.freeExportLimit
         }
@@ -338,8 +341,15 @@ final class PurchaseManager: ObservableObject {
         self.statusRefresher = { await $0.refreshStatus(allowsServerVerification: false) }
         self.entitlementReadIsReliable = Self.liveEntitlementReadIsReliable
         self.entitlementReadIsInForeground = Self.liveEntitlementReadIsInForeground
-        self.refreshesBeforeScheduledAdmission = Self.usesLiveStoreKit
+        let personalAccess = !TestMode.isUITesting && !Self.isIAPReviewCapture
+        self.hasPersonalAccess = personalAccess
+        self.refreshesBeforeScheduledAdmission = !personalAccess && Self.usesLiveStoreKit
         self.refreshWork = nil
+        if hasPersonalAccess {
+            isUnlocked = true
+            isCheckingAccess = false
+            return
+        }
         migrateUserDefaultsToKeychain()
 
         #if os(macOS)
@@ -387,6 +397,7 @@ final class PurchaseManager: ObservableObject {
         self.statusRefresher = statusRefresher ?? { await $0.refreshStatus(allowsServerVerification: false) }
         self.entitlementReadIsReliable = entitlementReadIsReliable
         self.entitlementReadIsInForeground = entitlementReadIsInForeground
+        self.hasPersonalAccess = false
         self.refreshesBeforeScheduledAdmission = true
         self.refreshWork = refreshWork
         migrateUserDefaultsToKeychain()
@@ -445,7 +456,7 @@ final class PurchaseManager: ObservableObject {
 
     /// Test-only: directly set unlock state without StoreKit.
     func setUnlocked(_ value: Bool) {
-        isUnlocked = value
+        isUnlocked = hasPersonalAccess || value
     }
 
     /// Test-only: directly set the active entitlement product without StoreKit.
@@ -663,6 +674,7 @@ final class PurchaseManager: ObservableObject {
     /// - Parameter allowsServerVerification: `false` skips the legacy receipt
     ///   POSTs (step 4), for background callers with a limited time budget.
     func refreshStatus(includeHistoricalFallback: Bool = false, allowsServerVerification: Bool = true) async {
+        guard !hasPersonalAccess else { return }
         while let running = inFlightRefresh {
             await running.task.value
             // A waiter can resume before the refresh's own caller does; clear the
@@ -1028,6 +1040,7 @@ final class PurchaseManager: ObservableObject {
     /// Skips UI-test and marketing-capture modes, where prices are static and StoreKit
     /// should remain untouched.
     func loadProductsIfNeeded(force: Bool = false) async {
+        guard !hasPersonalAccess else { return }
         guard Self.usesLiveStoreKit else { return }
         guard force || productsByID.isEmpty || productLoadError != nil else { return }
         await loadProduct()
@@ -1036,6 +1049,7 @@ final class PurchaseManager: ObservableObject {
     /// Fetches the IAP product from App Store Connect (or the local .storekit config
     /// during development). Populates `product` so the UI can show the live price.
     func loadProduct() async {
+        guard !hasPersonalAccess else { return }
         if let productLoadTask {
             await productLoadTask.value
             return
@@ -1112,6 +1126,7 @@ final class PurchaseManager: ObservableObject {
         _ option: HealthMdPurchaseOption = .individual,
         source: PurchasePresentationSource? = nil
     ) async {
+        guard !hasPersonalAccess else { return }
 
         if option == .familyUpgrade {
             guard canBuyFamilyUpgrade else {
@@ -1213,6 +1228,7 @@ final class PurchaseManager: ObservableObject {
     ///      reinstalled after v1.7.0, breaking the local AppTransaction check. On success
     ///      the result is cached in the Keychain so the server is only ever called once.
     func restore(source: PurchasePresentationSource? = nil) async {
+        guard !hasPersonalAccess else { return }
 
         isRestoring = true
         purchaseError = nil
@@ -1475,6 +1491,7 @@ final class PurchaseManager: ObservableObject {
     /// Runs the full receipt → worker → Apple chain and returns a human-readable
     /// summary of every step. Only surfaced in the UI on DEBUG and TestFlight builds.
     func debugVerifyReceipt() async -> String {
+        guard !hasPersonalAccess else { return "Receipt verification is disabled in this build." }
         var lines: [String] = []
 
         lines.append("=== Purchase State ===")

@@ -26,7 +26,7 @@ final class PushRegistrationManager: @unchecked Sendable {
 
     private let logger = Logger(subsystem: "com.codybontecou.healthmd", category: "PushRegistration")
     private let session: URLSession
-    private let baseURL: URL
+    private let baseURL: URL?
     private let apnsEnvironment: @Sendable () -> APNsEnvironment?
     private let userIdProvider: (@Sendable () -> String)?
 
@@ -38,7 +38,7 @@ final class PushRegistrationManager: @unchecked Sendable {
 
     init(
         session: URLSession = .shared,
-        baseURL: URL = URL(string: "https://healthmd-receipt-verifier.costream.workers.dev")!,
+        baseURL: URL? = nil,
         apnsEnvironment: @escaping @Sendable () -> APNsEnvironment? = { APNsEnvironment.current() },
         userIdProvider: (@Sendable () -> String)? = nil
     ) {
@@ -87,7 +87,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     // MARK: - Registration
 
     /// Request notification authorization (if not yet granted) and ask the
-    /// system for an APNs device token. Safe to call repeatedly.
+    /// system for an APNs device token when a worker is configured. Safe to call repeatedly.
     @MainActor
     func registerForRemoteNotificationsIfNeeded() async {
         let center = UNUserNotificationCenter.current()
@@ -108,6 +108,7 @@ final class PushRegistrationManager: @unchecked Sendable {
             break
         }
 
+        guard baseURL != nil else { return }
         #if os(iOS)
         UIApplication.shared.registerForRemoteNotifications()
         #elseif os(macOS)
@@ -118,6 +119,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     /// Called by the app delegate from
     /// `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`.
     func submitDeviceToken(_ token: Data) {
+        guard baseURL != nil else { return }
         let hex = token.map { String(format: "%02x", $0) }.joined()
         logger.info("APNs token captured: \(hex.prefix(8), privacy: .public)…")
         writeKeychainString(account: Self.deviceTokenKeychainAccount, value: hex)
@@ -151,6 +153,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     /// Upsert the schedule on the server. Sends `isEnabled: false` to drop
     /// the row when scheduling is turned off.
     func syncSchedule(_ schedule: ExportSchedule) {
+        guard baseURL != nil else { return }
         let timezone = TimeZone.current.identifier
         Task { await self.postUpsertSchedule(schedule, timezone: timezone) }
     }
@@ -226,6 +229,7 @@ final class PushRegistrationManager: @unchecked Sendable {
     // MARK: - Networking
 
     private func postJSON<T: Encodable>(path: String, body: T, label: String) async {
+        guard let baseURL else { return }
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

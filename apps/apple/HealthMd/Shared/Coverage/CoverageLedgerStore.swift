@@ -8,7 +8,7 @@ final class CoverageLedgerStore: ObservableObject {
     /// `nonisolated deinit`: see `ExportProfileStore` for the iOS 26.2 runtime reason.
     nonisolated deinit {}
 
-    static let appGroupIdentifier = "group.com.codybontecou.obsidianhealth"
+    static let appGroupIdentifier = "group.com.edequalsawesome.healthmd"
     static let maximumFileBytes = 32 * 1_024 * 1_024
 
     /// App-hosted tests and UI tests stay in memory, so they cannot touch a real ledger.

@@ -18,6 +18,18 @@ final class PurchaseManagerTests: XCTestCase {
         return manager
     }
 
+    func testPersonalBuildAllowsScheduledExportsWithoutStoreKit() async {
+        let manager = PurchaseManager.shared
+        let jobID = UUID()
+
+        await manager.refreshStatus()
+        let decision = await manager.scheduledExportAccess(jobID: jobID)
+
+        XCTAssertTrue(manager.isUnlocked)
+        XCTAssertTrue(manager.canExport(jobID: jobID))
+        XCTAssertEqual(decision, .allowed)
+    }
+
     func testLegacyCutoffIsUnchangedAndStrict() {
         let cutoff = PurchaseManager.grandfatherCutoffDate
         XCTAssertTrue(PurchaseManager.isLegacyUnlock(originalPurchaseDate: cutoff.addingTimeInterval(-1)))

@@ -4,7 +4,9 @@
 <dict>
     <key>method</key>
     <string>app-store-connect</string>
+    <key>manageAppVersionAndBuildNumber</key>
+    <false/>
     <key>teamID</key>
-    <string>67KC823C9A</string>
+    <string>7CNK4YPCQX</string>
 </dict>
 </plist>

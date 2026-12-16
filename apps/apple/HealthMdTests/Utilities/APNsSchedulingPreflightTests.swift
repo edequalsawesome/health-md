@@ -102,7 +102,7 @@ final class APNsSchedulingPreflightTests: XCTestCase {
             pushRegistrationSource,
             relativePath: "HealthMd/Shared/Managers/PushRegistrationManager.swift",
             contains: [
-                "URL(string: \"https://healthmd-receipt-verifier.costream.workers.dev\")",
+                "baseURL: URL? = nil",
                 "postJSON(path: \"/devices/register\", body: body, label: \"register\")",
                 "postJSON(path: \"/schedules/upsert\", body: body, label: \"schedule\")",
                 "let userId: String",

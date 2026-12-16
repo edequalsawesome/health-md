@@ -366,6 +366,7 @@ struct ExternalIntegrationsView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Color.accent)
+                .foregroundStyle(Color.bgPrimary)
                 .controlSize(.large)
                 .disabled(actionDisabled)
             }

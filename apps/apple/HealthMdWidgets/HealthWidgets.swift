@@ -1034,7 +1034,7 @@ struct ArchiveWidgetSnapshot: Codable {
     static let key = "healthMdArchiveWidgetSnapshot.v1"
 
     static func load() -> ArchiveWidgetSnapshot? {
-        UserDefaults(suiteName: "group.com.codybontecou.obsidianhealth")?
+        UserDefaults(suiteName: "group.com.edequalsawesome.healthmd")?
             .data(forKey: key)
             .flatMap { try? JSONDecoder().decode(ArchiveWidgetSnapshot.self, from: $0) }
     }

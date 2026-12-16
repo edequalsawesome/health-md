@@ -107,7 +107,7 @@ struct SettingsScreen: View {
                             .lineLimit(1).minimumScaleFactor(0.5)
                     }
 
-                    planRow
+                    if !purchaseManager.hasPersonalAccess { planRow }
 
                     sectionTitle(String(localized: "Destinations"))
                     GlassPanel {
@@ -258,7 +258,7 @@ struct SettingsScreen: View {
     private var paneHub: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                planRow
+                if !purchaseManager.hasPersonalAccess { planRow }
                 paneSection(String(localized: "Destinations"))
                 paneRow(.folder, title: folderTitle, subtitle: folderSubtitle, badge: folderBadge)
                     .accessibilityIdentifier("glass.settings.folder")
